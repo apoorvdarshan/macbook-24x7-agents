@@ -1,0 +1,99 @@
+# MacBook 24×7 AI Agents — never sleep, lid closed, display off
+
+Keep a MacBook running AI agents (Claude Code, Codex, etc.) around the clock —
+**with the lid closed and the screen off** — and how to undo it all.
+
+## The problem
+
+- macOS System Settings' "never sleep" / "Prevent automatic sleeping" option only
+  prevents **idle sleep while the lid is open**.
+- **Closing the lid always forces sleep**, killing every running agent, SSH session,
+  and background job. There is no setting in the UI to change this.
+- If you block lid-close sleep the hard way (below), macOS then leaves the **screen on
+  inside the closed lid** — wasted power and heat — because the display normally only
+  turns off as part of full sleep.
+
+This repo fixes all three, and everything is reversible.
+
+## Quick install
+
+```sh
+./install.sh
+```
+
+That's it. It asks for sudo once, then: close the lid → Mac keeps running, screen
+turns off within ~2 seconds. Reopen the lid (tap a key) to wake the display.
+
+To revert everything back to normal macOS behavior:
+
+```sh
+./uninstall.sh
+```
+
+## What it does (manual steps, if you'd rather run them yourself)
+
+### 1. Never idle-sleep
+
+```sh
+sudo pmset -a sleep 0        # never sleep on AC power or battery
+# or, safer if the Mac is sometimes unplugged:
+sudo pmset -c sleep 0        # never sleep on charger only
+```
+
+### 2. Don't sleep when the lid closes
+
+```sh
+sudo pmset -a disablesleep 1
+```
+
+This is the key one — it's what the Settings app can't do. After this, closing the
+lid does nothing to the system.
+
+### 3. Turn the display off when the lid closes
+
+With `disablesleep 1`, macOS no longer blanks the screen on lid close, so a tiny
+watcher does it instead: [`lid-display-off.sh`](lid-display-off.sh) polls the lid
+sensor (`ioreg … AppleClamshellState`) every 2 seconds and runs
+`pmset displaysleepnow` the moment the lid closes. Only the display sleeps — agents
+keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the watcher
+alive and starts it at login.
+
+## Verify it's working
+
+```sh
+pmset -g custom                                   # sleep should be 0
+pmset -g | grep SleepDisabled                     # should be 1
+ioreg -r -k AppleClamshellState -d 4 | grep Clam  # Yes = lid closed
+launchctl list | grep lidwatch                    # watcher running
+```
+
+Best proof: close the lid and SSH in from your phone.
+
+## Caveats
+
+- **Keep it plugged in.** With `sleep 0` on battery the Mac runs until the battery
+  hits 0% and dies anyway.
+- **Heat.** Lid-closed running blocks some venting; avoid heavy sustained loads on
+  a pillow/blanket, give it airflow.
+- **Manual sleep stops working.** While `disablesleep 1` is set, Apple menu → Sleep
+  does nothing. Undo first if you actually want to sleep it.
+- **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
+  display immediately at any time without sleeping anything.
+
+## Undo (manual)
+
+```sh
+sudo pmset -a disablesleep 0
+sudo pmset -a sleep 1
+launchctl bootout gui/$(id -u)/com.$(whoami).lidwatch
+rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
+```
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `install.sh` | One-shot setup: pmset changes + installs & starts the watcher |
+| `uninstall.sh` | Reverts everything to macOS defaults |
+| `lid-display-off.sh` | Watcher: turns display off the moment the lid closes |
+| `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
