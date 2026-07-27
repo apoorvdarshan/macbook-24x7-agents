@@ -32,6 +32,18 @@ This repo fixes all three, and everything is reversible.
 That's it. It asks for sudo once, then: close the lid → Mac keeps running, screen
 turns off within ~2 seconds. Reopen the lid (tap a key) to wake the display.
 
+If keyboard or mouse input wakes an external display while the lid remains
+closed, enable the optional keep-displays-off mode:
+
+```sh
+./install.sh --keep-displays-off
+```
+
+This checks for recent keyboard and mouse activity every ~2 seconds while the
+lid is closed, and re-blanks all connected displays only after input occurs.
+Re-run `./install.sh` without the flag to return to the default
+close-transition-only behavior.
+
 To revert everything back to normal macOS behavior:
 
 ```sh
@@ -66,6 +78,13 @@ sensor (`ioreg … AppleClamshellState`) every 2 seconds and runs
 keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the watcher
 alive and starts it at login.
 
+By default, the watcher acts only when the lid changes from open to closed. In
+`--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
+while the lid is closed and runs `pmset displaysleepnow` only after recent input.
+This prevents keyboard or mouse activity from leaving an external display awake
+without repeatedly issuing display-sleep commands when nobody is interacting
+with the Mac.
+
 ## Verify it's working
 
 ```sh
@@ -85,6 +104,9 @@ Best proof: close the lid and SSH in from your phone.
   a pillow/blanket, give it airflow.
 - **Manual sleep stops working.** While `disablesleep 1` is set, Apple menu → Sleep
   does nothing. Undo first if you actually want to sleep it.
+- **Keep-displays-off mode is strict.** Keyboard and mouse activity may briefly wake
+  a display, but the watcher blanks it again within ~2 seconds. Open the lid or
+  reinstall without the flag when you need to use an attached display normally.
 - **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
   display immediately at any time without sleeping anything.
 
@@ -105,3 +127,4 @@ rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
 | `uninstall.sh` | Reverts everything to macOS defaults |
 | `lid-display-off.sh` | Watcher: turns display off the moment the lid closes |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
+| `tests/test-lid-display-off.sh` | Verifies transition and keep-displays-off modes with mocked macOS commands |
