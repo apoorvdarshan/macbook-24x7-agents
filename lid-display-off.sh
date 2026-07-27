@@ -15,11 +15,24 @@ case "${1:-}" in
     ;;
 esac
 
+input_was_recent() {
+  # HIDIdleTime is nanoseconds since the last keyboard or pointer event.
+  idle_ns=$(ioreg -r -c IOHIDSystem -d 1 2>/dev/null | awk '/"HIDIdleTime"/ { print $NF; exit }')
+  case "$idle_ns" in
+    ""|*[!0-9]*)
+      return 1
+      ;;
+  esac
+  [ "$idle_ns" -lt 3000000000 ]
+}
+
 prev=""
 while true; do
-  state=$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null | grep -m1 '"AppleClamshellState"' | grep -o 'Yes\|No')
+  state=$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null | awk '/"AppleClamshellState"/ { print $NF; exit }')
   if [ "$state" = "Yes" ]; then
-    if [ "$mode" = "continuous" ] || [ "$prev" != "Yes" ]; then
+    if [ "$prev" != "Yes" ]; then
+      pmset displaysleepnow
+    elif [ "$mode" = "continuous" ] && input_was_recent; then
       pmset displaysleepnow
     fi
   fi

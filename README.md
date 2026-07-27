@@ -39,8 +39,9 @@ closed, enable the optional keep-displays-off mode:
 ./install.sh --keep-displays-off
 ```
 
-This re-blanks all connected displays every ~2 seconds for as long as the lid is
-closed. Re-run `./install.sh` without the flag to return to the default
+This checks for recent keyboard and mouse activity every ~2 seconds while the
+lid is closed, and re-blanks all connected displays only after input occurs.
+Re-run `./install.sh` without the flag to return to the default
 close-transition-only behavior.
 
 To revert everything back to normal macOS behavior:
@@ -78,9 +79,11 @@ keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the watc
 alive and starts it at login.
 
 By default, the watcher acts only when the lid changes from open to closed. In
-`--keep-displays-off` mode, it continues running `pmset displaysleepnow` every
-2 seconds while the lid is closed. This prevents keyboard or mouse activity from
-leaving an external display awake.
+`--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
+while the lid is closed and runs `pmset displaysleepnow` only after recent input.
+This prevents keyboard or mouse activity from leaving an external display awake
+without repeatedly issuing display-sleep commands when nobody is interacting
+with the Mac.
 
 ## Verify it's working
 

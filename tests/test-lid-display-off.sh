@@ -9,7 +9,17 @@ mkdir "$TMP/bin"
 
 cat > "$TMP/bin/ioreg" <<'EOF'
 #!/bin/sh
-echo '    "AppleClamshellState" = Yes'
+case "$*" in
+  *AppleClamshellState*)
+    echo '    "AppleClamshellState" = Yes'
+    ;;
+  *IOHIDSystem*)
+    echo "    \"HIDIdleTime\" = $LIDWATCH_HID_IDLE_NS"
+    ;;
+  *)
+    exit 64
+    ;;
+esac
 EOF
 
 cat > "$TMP/bin/pmset" <<'EOF'
@@ -33,35 +43,39 @@ EOF
 
 chmod +x "$TMP/bin/ioreg" "$TMP/bin/pmset" "$TMP/bin/sleep"
 
-run_mode() {
-  mode=$1
-  expected=$2
-  log="$TMP/$mode.log"
-  count="$TMP/$mode.count"
+run_case() {
+  name=$1
+  mode=$2
+  expected=$3
+  hid_idle_ns=$4
+  log="$TMP/$name.log"
+  count="$TMP/$name.count"
   : > "$log"
 
   set +e
   PATH="$TMP/bin:/usr/bin:/bin" \
     LIDWATCH_TEST_LOG="$log" \
     LIDWATCH_SLEEP_COUNT="$count" \
+    LIDWATCH_HID_IDLE_NS="$hid_idle_ns" \
     "$ROOT/lid-display-off.sh" "--mode=$mode" >/dev/null 2>&1
   status=$?
   set -e
 
   [ "$status" -eq 75 ] || {
-    echo "$mode mode exited with $status instead of 75" >&2
+    echo "$name exited with $status instead of 75" >&2
     exit 1
   }
 
   actual=$(wc -l < "$log" | tr -d ' ')
   [ "$actual" -eq "$expected" ] || {
-    echo "$mode mode blanked $actual times instead of $expected" >&2
+    echo "$name blanked $actual times instead of $expected" >&2
     exit 1
   }
 }
 
-run_mode transition 1
-run_mode continuous 3
+run_case transition-idle transition 1 10000000000
+run_case continuous-idle continuous 1 10000000000
+run_case continuous-active continuous 3 0
 
 set +e
 "$ROOT/lid-display-off.sh" --mode=invalid >/dev/null 2>&1

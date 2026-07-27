@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 usage() {
     echo "Usage: $0 [--keep-displays-off]"
-    echo "  --keep-displays-off  Re-blank all displays every ~2s while the lid is closed."
+    echo "  --keep-displays-off  Re-blank displays after input while the lid is closed."
 }
 
 MODE="transition"
