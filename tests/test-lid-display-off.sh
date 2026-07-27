@@ -11,10 +11,29 @@ cat > "$TMP/bin/ioreg" <<'EOF'
 #!/bin/sh
 case "$*" in
   *AppleClamshellState*)
-    echo '    "AppleClamshellState" = Yes'
+    echo "    \"AppleClamshellState\" = ${LIDWATCH_LID_STATE:-Yes}"
     ;;
   *IOHIDSystem*)
     echo "    \"HIDIdleTime\" = $LIDWATCH_HID_IDLE_NS"
+    ;;
+  *)
+    exit 64
+    ;;
+esac
+EOF
+
+cat > "$TMP/bin/osascript" <<'EOF'
+#!/bin/sh
+case "$*" in
+  *"output muted of"*)
+    echo "${LIDWATCH_INITIAL_MUTED:-false}"
+    echo get >> "$LIDWATCH_AUDIO_LOG"
+    ;;
+  *"without output muted"*)
+    echo unmute >> "$LIDWATCH_AUDIO_LOG"
+    ;;
+  *"with output muted"*)
+    echo mute >> "$LIDWATCH_AUDIO_LOG"
     ;;
   *)
     exit 64
@@ -41,7 +60,7 @@ if [ "$count" -ge 3 ]; then
 fi
 EOF
 
-chmod +x "$TMP/bin/ioreg" "$TMP/bin/pmset" "$TMP/bin/sleep"
+chmod +x "$TMP/bin/ioreg" "$TMP/bin/osascript" "$TMP/bin/pmset" "$TMP/bin/sleep"
 
 run_case() {
   name=$1
@@ -76,6 +95,45 @@ run_case() {
 run_case transition-idle transition 1 10000000000
 run_case continuous-idle continuous 1 10000000000
 run_case continuous-active continuous 3 0
+
+audio_state="$TMP/audio-state"
+audio_log="$TMP/audio.log"
+closed_count="$TMP/audio-closed.count"
+: > "$audio_log"
+set +e
+PATH="$TMP/bin:/usr/bin:/bin" \
+  LIDWATCH_TEST_LOG="$TMP/audio-display.log" \
+  LIDWATCH_SLEEP_COUNT="$closed_count" \
+  LIDWATCH_HID_IDLE_NS=10000000000 \
+  LIDWATCH_LID_STATE=Yes \
+  LIDWATCH_AUDIO_STATE_FILE="$audio_state" \
+  LIDWATCH_AUDIO_LOG="$audio_log" \
+  LIDWATCH_INITIAL_MUTED=false \
+  "$ROOT/lid-display-off.sh" --mode=transition --mute-when-closed=true >/dev/null 2>&1
+status=$?
+set -e
+[ "$status" -eq 75 ]
+[ "$(cat "$audio_state")" = "false" ]
+[ "$(sed -n '1p' "$audio_log")" = "get" ]
+[ "$(sed -n '2p' "$audio_log")" = "mute" ]
+[ "$(wc -l < "$audio_log" | tr -d ' ')" -eq 2 ]
+
+open_count="$TMP/audio-open.count"
+set +e
+PATH="$TMP/bin:/usr/bin:/bin" \
+  LIDWATCH_TEST_LOG="$TMP/audio-display.log" \
+  LIDWATCH_SLEEP_COUNT="$open_count" \
+  LIDWATCH_HID_IDLE_NS=10000000000 \
+  LIDWATCH_LID_STATE=No \
+  LIDWATCH_AUDIO_STATE_FILE="$audio_state" \
+  LIDWATCH_AUDIO_LOG="$audio_log" \
+  "$ROOT/lid-display-off.sh" --mode=transition --mute-when-closed=true >/dev/null 2>&1
+status=$?
+set -e
+[ "$status" -eq 75 ]
+[ ! -e "$audio_state" ]
+[ "$(tail -n 1 "$audio_log")" = "unmute" ]
+[ "$(wc -l < "$audio_log" | tr -d ' ')" -eq 3 ]
 
 set +e
 "$ROOT/lid-display-off.sh" --mode=invalid >/dev/null 2>&1

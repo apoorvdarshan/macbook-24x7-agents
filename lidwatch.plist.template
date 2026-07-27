@@ -8,6 +8,7 @@
     <array>
         <string>__HOME__/bin/lid-display-off.sh</string>
         <string>--mode=__MODE__</string>
+        <string>--mute-when-closed=__MUTE_WHEN_CLOSED__</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

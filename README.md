@@ -44,6 +44,17 @@ lid is closed, and re-blanks all connected displays only after input occurs.
 Re-run `./install.sh` without the flag to return to the default
 close-transition-only behavior.
 
+To also silence app and notification audio while the lid is closed, preserving
+and restoring your previous mute state when it opens:
+
+```sh
+./install.sh --keep-displays-off --mute-when-closed
+```
+
+Both options use the same lightweight lid watcher; no extra background process
+is installed. Omit either flag when re-running the installer to disable that
+option.
+
 To revert everything back to normal macOS behavior:
 
 ```sh
@@ -85,6 +96,10 @@ This prevents keyboard or mouse activity from leaving an external display awake
 without repeatedly issuing display-sleep commands when nobody is interacting
 with the Mac.
 
+With `--mute-when-closed`, the same watcher remembers the current macOS output
+mute state, mutes audio when the lid closes, and restores the remembered state
+when the lid opens. The saved state also survives a watcher restart.
+
 ## Verify it's working
 
 ```sh
@@ -107,6 +122,8 @@ Best proof: close the lid and SSH in from your phone.
 - **Keep-displays-off mode is strict.** Keyboard and mouse activity may briefly wake
   a display, but the watcher blanks it again within ~2 seconds. Open the lid or
   reinstall without the flag when you need to use an attached display normally.
+- **Mute-when-closed affects output audio.** Alarms or other software that bypasses
+  the normal macOS output-mute control may behave differently.
 - **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
   display immediately at any time without sleeping anything.
 
@@ -125,6 +142,6 @@ rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
 |---|---|
 | `install.sh` | One-shot setup: pmset changes + installs & starts the watcher |
 | `uninstall.sh` | Reverts everything to macOS defaults |
-| `lid-display-off.sh` | Watcher: turns display off the moment the lid closes |
+| `lid-display-off.sh` | Watcher: manages display blanking and optional lid-closed muting |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
-| `tests/test-lid-display-off.sh` | Verifies transition and keep-displays-off modes with mocked macOS commands |
+| `tests/test-lid-display-off.sh` | Verifies display and mute modes with mocked macOS commands |

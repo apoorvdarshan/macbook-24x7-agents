@@ -4,34 +4,47 @@ set -e
 cd "$(dirname "$0")"
 
 usage() {
-    echo "Usage: $0 [--keep-displays-off]"
+    echo "Usage: $0 [--keep-displays-off] [--mute-when-closed]"
     echo "  --keep-displays-off  Re-blank displays after input while the lid is closed."
+    echo "  --mute-when-closed    Mute audio while closed and restore its previous state when opened."
 }
 
 MODE="transition"
-case "$#" in
-    0)
-        ;;
-    1)
-        case "$1" in
-            --keep-displays-off)
-                MODE="continuous"
-                ;;
-            -h|--help)
-                usage
-                exit 0
-                ;;
-            *)
-                usage >&2
-                exit 64
-                ;;
-        esac
-        ;;
-    *)
-        usage >&2
-        exit 64
-        ;;
-esac
+MUTE_WHEN_CLOSED="false"
+for arg in "$@"; do
+    case "$arg" in
+        --keep-displays-off)
+            MODE="continuous"
+            ;;
+        --mute-when-closed)
+            MUTE_WHEN_CLOSED="true"
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 64
+            ;;
+    esac
+done
+
+AUDIO_STATE_DIR="$HOME/Library/Application Support/macbook-24x7-agents"
+AUDIO_STATE_FILE="$AUDIO_STATE_DIR/audio-mute-state"
+if [ "$MUTE_WHEN_CLOSED" = "false" ] && [ -f "$AUDIO_STATE_FILE" ]; then
+    read -r PREVIOUS_MUTE < "$AUDIO_STATE_FILE" || PREVIOUS_MUTE=""
+    case "$PREVIOUS_MUTE" in
+        true)
+            osascript -e 'set volume with output muted'
+            ;;
+        false)
+            osascript -e 'set volume without output muted'
+            ;;
+    esac
+    rm -f "$AUDIO_STATE_FILE"
+    rmdir "$AUDIO_STATE_DIR" 2>/dev/null || true
+fi
 
 echo "==> Disabling sleep (needs sudo)..."
 sudo pmset -a sleep 0
@@ -44,12 +57,15 @@ chmod +x "$HOME/bin/lid-display-off.sh"
 
 LABEL="com.$(whoami).lidwatch"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-sed "s|__HOME__|$HOME|g; s|__USER__|$(whoami)|g; s|__MODE__|$MODE|g" lidwatch.plist.template > "$PLIST"
+sed "s|__HOME__|$HOME|g; s|__USER__|$(whoami)|g; s|__MODE__|$MODE|g; s|__MUTE_WHEN_CLOSED__|$MUTE_WHEN_CLOSED|g" lidwatch.plist.template > "$PLIST"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
 echo "==> Done. Close the lid: the Mac stays awake and the screen turns off in ~2s."
 if [ "$MODE" = "continuous" ]; then
     echo "    Keep-displays-off mode is enabled; input cannot keep a display awake while the lid is closed."
+fi
+if [ "$MUTE_WHEN_CLOSED" = "true" ]; then
+    echo "    Mute-when-closed mode is enabled; previous mute state returns when the lid opens."
 fi
 echo "    Keep it plugged in. Revert anytime with ./uninstall.sh"

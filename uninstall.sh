@@ -11,4 +11,20 @@ LABEL="com.$(whoami).lidwatch"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 rm -f "$HOME/Library/LaunchAgents/$LABEL.plist" "$HOME/bin/lid-display-off.sh"
 
+AUDIO_STATE_DIR="$HOME/Library/Application Support/macbook-24x7-agents"
+AUDIO_STATE_FILE="$AUDIO_STATE_DIR/audio-mute-state"
+if [ -f "$AUDIO_STATE_FILE" ]; then
+    read -r PREVIOUS_MUTE < "$AUDIO_STATE_FILE" || PREVIOUS_MUTE=""
+    case "$PREVIOUS_MUTE" in
+        true)
+            osascript -e 'set volume with output muted'
+            ;;
+        false)
+            osascript -e 'set volume without output muted'
+            ;;
+    esac
+    rm -f "$AUDIO_STATE_FILE"
+    rmdir "$AUDIO_STATE_DIR" 2>/dev/null || true
+fi
+
 echo "==> Done. Lid close sleeps the Mac again."

@@ -3,17 +3,64 @@
 # Needed because with system sleep disabled (pmset disablesleep 1),
 # macOS no longer blanks the screen on lid close by itself.
 mode="transition"
-case "${1:-}" in
-  ""|--mode=transition)
-    ;;
-  --mode=continuous)
-    mode="continuous"
-    ;;
-  *)
-    echo "Usage: $0 [--mode=transition|--mode=continuous]" >&2
-    exit 64
-    ;;
-esac
+mute_when_closed="false"
+for arg in "$@"; do
+  case "$arg" in
+    --mode=transition)
+      mode="transition"
+      ;;
+    --mode=continuous)
+      mode="continuous"
+      ;;
+    --mute-when-closed=true)
+      mute_when_closed="true"
+      ;;
+    --mute-when-closed=false)
+      mute_when_closed="false"
+      ;;
+    *)
+      echo "Usage: $0 [--mode=transition|--mode=continuous] [--mute-when-closed=true|false]" >&2
+      exit 64
+      ;;
+  esac
+done
+
+audio_state_file=${LIDWATCH_AUDIO_STATE_FILE:-"$HOME/Library/Application Support/macbook-24x7-agents/audio-mute-state"}
+
+mute_audio() {
+  [ ! -f "$audio_state_file" ] || return 0
+  previous_mute=$(osascript -e 'output muted of (get volume settings)' 2>/dev/null) || return 0
+  case "$previous_mute" in
+    true|false)
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+
+  mkdir -p "${audio_state_file%/*}" || return 0
+  printf '%s\n' "$previous_mute" > "$audio_state_file" || return 0
+  if ! osascript -e 'set volume with output muted' >/dev/null 2>&1; then
+    rm -f "$audio_state_file"
+  fi
+}
+
+restore_audio() {
+  [ -f "$audio_state_file" ] || return 0
+  read -r previous_mute < "$audio_state_file" || return 0
+  case "$previous_mute" in
+    true)
+      osascript -e 'set volume with output muted' >/dev/null 2>&1 || return 0
+      ;;
+    false)
+      osascript -e 'set volume without output muted' >/dev/null 2>&1 || return 0
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+  rm -f "$audio_state_file"
+}
 
 input_was_recent() {
   # HIDIdleTime is nanoseconds since the last keyboard or pointer event.
@@ -31,10 +78,15 @@ while true; do
   state=$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null | awk '/"AppleClamshellState"/ { print $NF; exit }')
   if [ "$state" = "Yes" ]; then
     if [ "$prev" != "Yes" ]; then
+      if [ "$mute_when_closed" = "true" ]; then
+        mute_audio
+      fi
       pmset displaysleepnow
     elif [ "$mode" = "continuous" ] && input_was_recent; then
       pmset displaysleepnow
     fi
+  elif [ "$state" = "No" ] && [ "$mute_when_closed" = "true" ]; then
+    restore_audio
   fi
   prev="$state"
   sleep 2 || exit $?
