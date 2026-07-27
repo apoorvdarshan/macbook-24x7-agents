@@ -4,11 +4,11 @@ Keep a MacBook running AI agents (Claude Code, Codex, etc.) around the clock —
 **with the lid closed and the screen off** — and how to undo it all.
 
 <p align="center">
-  <a href="https://x.com/tail13y/status/2068699901777825945">
+  <a href="https://x.com/cormachayden_/status/2050773588521992642?s=20">
     <img src="assets/before-vs-after-agents.png" width="480" alt="software engineers before vs after agents — laptop carried fully closed vs slightly ajar so it doesn't sleep">
   </a>
   <br>
-  <em>"software engineers before vs after agents" — <a href="https://x.com/tail13y/status/2068699901777825945">via @cormachayden_ on X</a>. This repo is the fix for the laptop on the right.</em>
+  <em>"software engineers before vs after agents" — <a href="https://x.com/cormachayden_/status/2050773588521992642?s=20">via @cormachayden_ on X</a>. This repo is the fix for the laptop on the right.</em>
 </p>
 
 ## The problem
