@@ -89,7 +89,7 @@ sensor (`ioreg … AppleClamshellState`) every 2 seconds and runs
 keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the watcher
 alive and starts it at login.
 
-By default, the watcher acts only when the lid changes from open to closed. In
+By default, display blanking happens only when the lid changes from open to closed. In
 `--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
 while the lid is closed and runs `pmset displaysleepnow` only after recent input.
 This prevents keyboard or mouse activity from leaving an external display awake
@@ -97,8 +97,12 @@ without repeatedly issuing display-sleep commands when nobody is interacting
 with the Mac.
 
 With `--mute-when-closed`, the same watcher remembers the current macOS output
-mute state, mutes audio when the lid closes, and restores the remembered state
-when the lid opens. The saved state also survives a watcher restart.
+mute state once, then reasserts mute every ~2 seconds while the lid is closed.
+This also retries failed mute commands and re-mutes the current output if an app,
+volume control, or audio-route change unmutes it. Audio enforcement works in both
+display modes; `--keep-displays-off` is not required for repeated muting.
+When the lid opens, the watcher restores the remembered mute state, retrying if
+restoration fails. The original state survives mute failures and watcher restarts.
 
 ## Verify it's working
 
@@ -124,6 +128,9 @@ Best proof: close the lid and SSH in from your phone.
   reinstall without the flag when you need to use an attached display normally.
 - **Mute-when-closed affects output audio.** Alarms or other software that bypasses
   the normal macOS output-mute control may behave differently.
+- **Muting is polled, not instantaneous.** A sound can briefly get through before
+  the next ~2-second check after closing the lid or an external unmute. Muting
+  also depends on macOS accepting the audio command; failures are retried.
 - **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
   display immediately at any time without sleeping anything.
 

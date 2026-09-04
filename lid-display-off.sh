@@ -28,21 +28,32 @@ done
 audio_state_file=${LIDWATCH_AUDIO_STATE_FILE:-"$HOME/Library/Application Support/macbook-24x7-agents/audio-mute-state"}
 
 mute_audio() {
-  [ ! -f "$audio_state_file" ] || return 0
-  previous_mute=$(osascript -e 'output muted of (get volume settings)' 2>/dev/null) || return 0
-  case "$previous_mute" in
-    true|false)
-      ;;
-    *)
-      return 0
-      ;;
-  esac
+  # Save the pre-close state only once. A retry or watcher restart must not
+  # replace it with the muted state that we applied ourselves.
+  if [ ! -f "$audio_state_file" ]; then
+    previous_mute=$(osascript -e 'output muted of (get volume settings)' 2>/dev/null) || return 0
+    case "$previous_mute" in
+      true|false)
+        ;;
+      *)
+        return 0
+        ;;
+    esac
 
-  mkdir -p "${audio_state_file%/*}" || return 0
-  printf '%s\n' "$previous_mute" > "$audio_state_file" || return 0
-  if ! osascript -e 'set volume with output muted' >/dev/null 2>&1; then
-    rm -f "$audio_state_file"
+    mkdir -p "${audio_state_file%/*}" || return 0
+    # Publish a complete state file before changing audio, even if interrupted.
+    pending_state=$(mktemp "${audio_state_file}.XXXXXX") || return 0
+    if ! printf '%s\n' "$previous_mute" > "$pending_state" ||
+       ! mv -f "$pending_state" "$audio_state_file"; then
+      rm -f "$pending_state"
+      return 0
+    fi
   fi
+
+  # Reassert on every closed-lid poll, including after an audio-route change.
+  # Keep the saved state on failure: the setter may have partially succeeded,
+  # and the next poll will retry without losing the original restore value.
+  osascript -e 'set volume with output muted' >/dev/null 2>&1 || return 0
 }
 
 restore_audio() {
@@ -77,10 +88,10 @@ prev=""
 while true; do
   state=$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null | awk '/"AppleClamshellState"/ { print $NF; exit }')
   if [ "$state" = "Yes" ]; then
+    if [ "$mute_when_closed" = "true" ]; then
+      mute_audio
+    fi
     if [ "$prev" != "Yes" ]; then
-      if [ "$mute_when_closed" = "true" ]; then
-        mute_audio
-      fi
       pmset displaysleepnow
     elif [ "$mode" = "continuous" ] && input_was_recent; then
       pmset displaysleepnow
