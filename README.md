@@ -1,30 +1,7 @@
-# MacBook 24×7 AI Agents
+# MacBook 24×7 AI Agents — never sleep, lid closed, display off
 
-Close your MacBook and let Claude Code, Codex, or a long-running shell job keep
-working. The installer disables system sleep. A small watcher turns off the
-displays within about two seconds of lid closure.
-
-**Use this on a plugged-in MacBook with room for airflow.** Sleep stays disabled
-on battery too, even when you choose Apple menu → Sleep. [Uninstall](#uninstall)
-before carrying a running Mac in a bag.
-
-## Quick start
-
-Run these commands in Terminal as your usual macOS user. The installer asks
-for `sudo` to change system-wide power settings. Save the `pmset -g custom`
-output if you want to restore your exact idle timers later.
-
-```sh
-git clone https://github.com/apoorvdarshan/macbook-24x7-agents.git
-cd macbook-24x7-agents
-pmset -g custom
-mkdir -p "$HOME/Library/LaunchAgents"
-./install.sh
-```
-
-Start your job as usual, then close the lid. To wake the display, open the lid
-and tap a key. The watcher starts at login; you’re responsible for starting
-or restarting your jobs.
+Keep a MacBook running AI agents (Claude Code, Codex, etc.) around the clock —
+**with the lid closed and the screen off** — and how to undo it all.
 
 <p align="center">
   <a href="https://x.com/cormachayden_/status/2050773588521992642?s=20">
@@ -34,111 +11,144 @@ or restarting your jobs.
   <em>"software engineers before vs after agents" — <a href="https://x.com/cormachayden_/status/2050773588521992642?s=20">via @cormachayden_ on X</a>. This repo is the fix for the laptop on the right.</em>
 </p>
 
-## Choose what happens with the lid closed
+## The problem
 
-Run one command from the cloned directory. Each run replaces the previous
-options and reloads the same watcher.
+- macOS System Settings' "never sleep" / "Prevent automatic sleeping" option only
+  prevents **idle sleep while the lid is open**.
+- **Closing the lid always forces sleep**, killing every running agent, SSH session,
+  and background job. There is no setting in the UI to change this.
+- If you block lid-close sleep the hard way (below), macOS then leaves the **screen on
+  inside the closed lid** — wasted power and heat — because the display normally only
+  turns off as part of full sleep.
 
-| Install command | Displays | Output audio |
-|---|---|---|
-| `./install.sh` | Turn off once on close | Unchanged |
-| `./install.sh --keep-displays-off` | Turn off again after keyboard or mouse input | Unchanged |
-| `./install.sh --mute-when-closed` | Turn off once on close | Mute until reopened |
-| `./install.sh --keep-displays-off --mute-when-closed` | Turn off again after input | Mute until reopened |
+This repo fixes all three, and everything is reversible.
 
-**Using an external monitor?** All connected displays go dark on close. Stick
-with the default if you want to wake a monitor with your keyboard and keep
-using it. With `--keep-displays-off`, it may light up briefly before the next
-check turns it off again.
-
-**Need silence?** Muting runs about every two seconds. Sound can slip through
-before the next check, and alarms or apps that bypass macOS output mute may
-still be audible.
-
-## Verify it’s working
+## Quick install
 
 ```sh
-pmset -g custom                 # Look for sleep 0 on AC and battery
-pmset -g | grep SleepDisabled   # Expect 1
-launchctl list | grep lidwatch  # Look for a PID in the first column
+./install.sh
 ```
 
-If you already use SSH, close the lid, wait a few seconds, then connect from
-another device and run this on the MacBook:
+That's it. It asks for sudo once, then: close the lid → Mac keeps running, screen
+turns off within ~2 seconds. Reopen the lid (tap a key) to wake the display.
+
+If keyboard or mouse input wakes an external display while the lid remains
+closed, enable the optional keep-displays-off mode:
 
 ```sh
-ioreg -r -k AppleClamshellState -d 4 | grep AppleClamshellState
+./install.sh --keep-displays-off
 ```
 
-`"AppleClamshellState" = Yes` means the Mac is responding with its lid closed.
+This checks for recent keyboard and mouse activity every ~2 seconds while the
+lid is closed, and re-blanks all connected displays only after input occurs.
+Re-run `./install.sh` without the flag to return to the default
+close-transition-only behavior.
 
-## Uninstall
+To also silence app and notification audio while the lid is closed, preserving
+and restoring your previous mute state when it opens:
 
-From the cloned directory, run:
+```sh
+./install.sh --keep-displays-off --mute-when-closed
+```
+
+Both options use the same lightweight lid watcher; no extra background process
+is installed. Omit either flag when re-running the installer to disable that
+option.
+
+To revert everything back to normal macOS behavior:
 
 ```sh
 ./uninstall.sh
 ```
 
-This removes the watcher, restores any saved output mute state, and enables
-system sleep again. **It sets the idle sleep timer to one minute on both AC
-and battery.** If your original timers differed, use the values you saved
-before installation to restore them separately.
+## What it does (manual steps, if you'd rather run them yourself)
 
-## How it works
-
-The macOS idle sleep setting alone can still let the Mac sleep when you close
-the lid. Disabling system sleep can leave the screen lit inside the closed
-MacBook. This setup handles the two behaviors separately:
-
-1. [The installer](install.sh) sets `sleep 0` and `disablesleep 1` for all
-   power sources. These settings persist even when the watcher isn’t running.
-2. A per-user [LaunchAgent](lidwatch.plist.template) starts
-   [the watcher](lid-display-off.sh) at login and keeps it running. It polls
-   `AppleClamshellState` via `ioreg` every two seconds and calls
-   `pmset displaysleepnow` when it first sees a closed lid.
-3. With `--keep-displays-off`, the watcher checks `HIDIdleTime` while closed.
-   It repeats the display command only if input occurred in the last three
-   seconds.
-4. With `--mute-when-closed`, it saves the previous mute state once, then
-   reapplies mute on each closed-lid check, including after audio output
-   changes. The saved state survives watcher restarts. The watcher retries
-   failed mute and restore commands and clears the saved state after a
-   successful restore on reopening.
-
-<details>
-<summary>Manual power settings and recovery</summary>
-
-To apply just the system-wide power changes:
+### 1. Never idle-sleep
 
 ```sh
-sudo pmset -a sleep 0
+sudo pmset -a sleep 0        # never sleep on AC power or battery
+# or, safer if the Mac is sometimes unplugged:
+sudo pmset -c sleep 0        # never sleep on charger only
+```
+
+### 2. Don't sleep when the lid closes
+
+```sh
 sudo pmset -a disablesleep 1
 ```
 
-For a charger-only **idle timer** change, use `sudo pmset -c sleep 0` in
-place of the first command. The second command still disables system sleep
-on battery. Neither command installs the display watcher.
+This is the key one — it's what the Settings app can't do. After this, closing the
+lid does nothing to the system.
 
-To turn off the displays immediately, run `pmset displaysleepnow` or use
-Control + Shift + Power on supported keyboards.
+### 3. Turn the display off when the lid closes
 
-If the [uninstaller](uninstall.sh) is unavailable, reopen the lid and let the
-watcher restore audio before removing it:
+With `disablesleep 1`, macOS no longer blanks the screen on lid close, so a tiny
+watcher does it instead: [`lid-display-off.sh`](lid-display-off.sh) polls the lid
+sensor (`ioreg … AppleClamshellState`) every 2 seconds and runs
+`pmset displaysleepnow` the moment the lid closes. Only the display sleeps — agents
+keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the watcher
+alive and starts it at login.
+
+By default, display blanking happens only when the lid changes from open to closed. In
+`--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
+while the lid is closed and runs `pmset displaysleepnow` only after recent input.
+This prevents keyboard or mouse activity from leaving an external display awake
+without repeatedly issuing display-sleep commands when nobody is interacting
+with the Mac.
+
+With `--mute-when-closed`, the same watcher remembers the current macOS output
+mute state once, then reasserts mute every ~2 seconds while the lid is closed.
+This also retries failed mute commands and re-mutes the current output if an app,
+volume control, or audio-route change unmutes it. Audio enforcement works in both
+display modes; `--keep-displays-off` is not required for repeated muting.
+When the lid opens, the watcher restores the remembered mute state, retrying if
+restoration fails. The original state survives mute failures and watcher restarts.
+
+## Verify it's working
+
+```sh
+pmset -g custom                                   # sleep should be 0
+pmset -g | grep SleepDisabled                     # should be 1
+ioreg -r -k AppleClamshellState -d 4 | grep Clam  # Yes = lid closed
+launchctl list | grep lidwatch                    # watcher running
+```
+
+Best proof: close the lid and SSH in from your phone.
+
+## Caveats
+
+- **Keep it plugged in.** With `sleep 0` on battery the Mac runs until the battery
+  hits 0% and dies anyway.
+- **Heat.** Lid-closed running blocks some venting; avoid heavy sustained loads on
+  a pillow/blanket, give it airflow.
+- **Manual sleep stops working.** While `disablesleep 1` is set, Apple menu → Sleep
+  does nothing. Undo first if you actually want to sleep it.
+- **Keep-displays-off mode is strict.** Keyboard and mouse activity may briefly wake
+  a display, but the watcher blanks it again within ~2 seconds. Open the lid or
+  reinstall without the flag when you need to use an attached display normally.
+- **Mute-when-closed affects output audio.** Alarms or other software that bypasses
+  the normal macOS output-mute control may behave differently.
+- **Muting is polled, not instantaneous.** A sound can briefly get through before
+  the next ~2-second check after closing the lid or an external unmute. Muting
+  also depends on macOS accepting the audio command; failures are retried.
+- **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
+  display immediately at any time without sleeping anything.
+
+## Undo (manual)
 
 ```sh
 sudo pmset -a disablesleep 0
 sudo pmset -a sleep 1
-launchctl bootout "gui/$(id -u)/com.$(whoami).lidwatch"
-rm -f "$HOME/Library/LaunchAgents/com.$(whoami).lidwatch.plist" "$HOME/bin/lid-display-off.sh"
+launchctl bootout gui/$(id -u)/com.$(whoami).lidwatch
+rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
 ```
 
-These manual commands leave any pending mute state file in place. Prefer
-the uninstaller if you enabled muting.
+## Files
 
-</details>
-
-The [watcher tests](tests/test-lid-display-off.sh) use mocked macOS commands
-to check display and audio behavior.
-
-[MIT License](LICENSE) · © 2026 Apoorv Darshan
+| File | Purpose |
+|---|---|
+| `install.sh` | One-shot setup: pmset changes + installs & starts the watcher |
+| `uninstall.sh` | Reverts everything to macOS defaults |
+| `lid-display-off.sh` | Watcher: manages display blanking and optional lid-closed muting |
+| `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
+| `tests/test-lid-display-off.sh` | Verifies display and mute modes with mocked macOS commands |
