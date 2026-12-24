@@ -23,4 +23,8 @@ for ARCH in $ARCHS; do
     xcrun swiftc -O -parse-as-library -target "$ARCH-apple-macos11" lidwatch.swift -o "$WORK/lidwatch-$ARCH"
 done
 lipo -create "$WORK"/lidwatch-* -output "$WORK/lidwatch"
+if [ "${1:-}" = "--universal" ]; then
+    # swiftc signs only the Apple Silicon half.
+    codesign --force --sign - --identifier lidwatch "$WORK/lidwatch"
+fi
 mv -f "$WORK/lidwatch" lidwatch
