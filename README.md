@@ -25,40 +25,57 @@ This repo fixes all three, and everything is reversible.
 
 ## Quick install
 
+With [Homebrew](https://brew.sh):
+
 ```sh
-./install.sh
+brew install apoorvdarshan/tap/macbook-24x7-agents
+mac24x7 on
 ```
 
-That's it. It asks for sudo once, then: close the lid → Mac keeps running, screen
-turns off within ~2 seconds. Reopen the lid (tap a key) to wake the display.
+That's it. `mac24x7 on` asks for your password once, then: close the lid → Mac keeps
+running, screen turns off within ~2 seconds. Reopen the lid (tap a key) to wake the
+display.
+
+```sh
+mac24x7 status   # is it on, and with which options?
+mac24x7 off      # back to normal macOS sleep
+```
+
+**Run `mac24x7 off` before `brew uninstall`.** Homebrew only removes the command, so
+without it your Mac would keep staying awake.
+
+After `brew upgrade`, run `mac24x7 status`. If the watcher changed, it prints the exact
+command to switch to the new one with your current options.
+
+### Options
 
 If keyboard or mouse input wakes an external display while the lid remains
 closed, enable the optional keep-displays-off mode:
 
 ```sh
-./install.sh --keep-displays-off
+mac24x7 on --keep-displays-off
 ```
 
 This checks for recent keyboard and mouse activity every ~2 seconds while the
 lid is closed, and re-blanks all connected displays only after input occurs.
-Re-run `./install.sh` without the flag to return to the default
-close-transition-only behavior.
 
 To also silence app and notification audio while the lid is closed, preserving
 and restoring your previous mute state when it opens:
 
 ```sh
-./install.sh --keep-displays-off --mute-when-closed
+mac24x7 on --keep-displays-off --mute-when-closed
 ```
 
 Both options use the same lightweight lid watcher; no extra background process
-is installed. Omit either flag when re-running the installer to disable that
-option.
+is installed. Run `mac24x7 on` again without an option to turn that option off.
 
-To revert everything back to normal macOS behavior:
+### Without Homebrew
 
 ```sh
-./uninstall.sh
+git clone https://github.com/apoorvdarshan/macbook-24x7-agents.git
+cd macbook-24x7-agents
+./install.sh     # same options as mac24x7 on
+./uninstall.sh   # same as mac24x7 off
 ```
 
 ## What it does (manual steps, if you'd rather run them yourself)
@@ -106,6 +123,8 @@ restoration fails. The original state survives mute failures and watcher restart
 
 ## Verify it's working
 
+`mac24x7 status` checks the sleep setting and the watcher. To look yourself:
+
 ```sh
 pmset -g custom                                   # sleep should be 0
 pmset -g | grep SleepDisabled                     # should be 1
@@ -125,7 +144,7 @@ Best proof: close the lid and SSH in from your phone.
   does nothing. Undo first if you actually want to sleep it.
 - **Keep-displays-off mode is strict.** Keyboard and mouse activity may briefly wake
   a display, but the watcher blanks it again within ~2 seconds. Open the lid or
-  reinstall without the flag when you need to use an attached display normally.
+  turn the option off when you need to use an attached display normally.
 - **Mute-when-closed affects output audio.** Alarms or other software that bypasses
   the normal macOS output-mute control may behave differently.
 - **Muting is polled, not instantaneous.** A sound can briefly get through before
@@ -147,8 +166,10 @@ rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
 
 | File | Purpose |
 |---|---|
+| `mac24x7` | The command Homebrew installs: `on`, `off` and `status` |
 | `install.sh` | One-shot setup: pmset changes + installs & starts the watcher |
 | `uninstall.sh` | Reverts everything to macOS defaults |
 | `lid-display-off.sh` | Watcher: manages display blanking and optional lid-closed muting |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
 | `tests/test-lid-display-off.sh` | Verifies display and mute modes with mocked macOS commands |
+| `tests/test-cli.sh` | Verifies `mac24x7` on, off and status with mocked macOS commands |

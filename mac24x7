@@ -1,0 +1,86 @@
+#!/bin/sh
+# One command for the scripts in this folder: on, off and status.
+VERSION="1.0.0"
+cd "$(dirname "$0")" || exit 1
+
+usage() {
+    cat <<'EOF'
+Keep a MacBook awake for AI agents, with the lid closed and the display off.
+
+Usage:
+  mac24x7 on [options]   Stay awake; turn the display off when the lid closes
+  mac24x7 off            Go back to normal sleep and remove the watcher
+  mac24x7 status         Show whether it is on (exits 0 if it is, 1 if not)
+  mac24x7 --version      Show the version
+
+Options for "on" (run it again without one to turn that option off):
+  --keep-displays-off    Re-blank displays after input while the lid is closed
+  --mute-when-closed     Mute audio while closed; restore it when the lid opens
+EOF
+}
+
+refuse_root() {
+    # As root, the watcher would be installed for root instead of this user.
+    if [ "$(id -u)" -eq 0 ]; then
+        echo "Run mac24x7 without sudo. It asks for your password when needed." >&2
+        exit 1
+    fi
+}
+
+status() {
+    label="com.$(whoami).lidwatch"
+    plist="$HOME/Library/LaunchAgents/$label.plist"
+    result=0
+
+    if [ "$(pmset -g | awk '$1 == "SleepDisabled" { print $2 }')" = "1" ]; then
+        echo "Sleep:    disabled (stays awake with the lid closed)"
+    else
+        echo "Sleep:    normal (closing the lid sleeps this Mac)"
+        result=1
+    fi
+
+    if launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -q "state = running"; then
+        options=""
+        if grep -q -e "--mode=continuous" "$plist" 2>/dev/null; then
+            options="$options --keep-displays-off"
+        fi
+        if grep -q -e "--mute-when-closed=true" "$plist" 2>/dev/null; then
+            options="$options --mute-when-closed"
+        fi
+        echo "Watcher:  running"
+        echo "Options: ${options:- none}"
+        if ! cmp -s lid-display-off.sh "$HOME/bin/lid-display-off.sh"; then
+            echo "Update:   run \"mac24x7 on$options\" to switch to this version's watcher"
+        fi
+    else
+        echo "Watcher:  not running"
+        result=1
+    fi
+    return "$result"
+}
+
+case "${1:-}" in
+    on)
+        shift
+        refuse_root
+        export MAC24X7=1
+        exec ./install.sh "$@"
+        ;;
+    off)
+        refuse_root
+        exec ./uninstall.sh
+        ;;
+    status)
+        status
+        ;;
+    -v|--version|version)
+        echo "mac24x7 $VERSION"
+        ;;
+    -h|--help|help)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 64
+        ;;
+esac

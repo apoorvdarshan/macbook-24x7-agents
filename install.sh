@@ -3,8 +3,17 @@
 set -e
 cd "$(dirname "$0")"
 
+# Name the commands the user actually typed: mac24x7 or these scripts.
+if [ -n "${MAC24X7:-}" ]; then
+    ON_COMMAND="mac24x7 on"
+    OFF_COMMAND="mac24x7 off"
+else
+    ON_COMMAND="$0"
+    OFF_COMMAND="./uninstall.sh"
+fi
+
 usage() {
-    echo "Usage: $0 [--keep-displays-off] [--mute-when-closed]"
+    echo "Usage: $ON_COMMAND [--keep-displays-off] [--mute-when-closed]"
     echo "  --keep-displays-off  Re-blank displays after input while the lid is closed."
     echo "  --mute-when-closed    Mute audio while closed and restore its previous state when opened."
 }
@@ -62,7 +71,17 @@ LABEL="com.$(whoami).lidwatch"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 sed "s|__HOME__|$HOME|g; s|__USER__|$(whoami)|g; s|__MODE__|$MODE|g; s|__MUTE_WHEN_CLOSED__|$MUTE_WHEN_CLOSED|g" lidwatch.plist.template > "$PLIST"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+# launchd can refuse a new watcher until the old one has fully exited.
+ATTEMPT=1
+until ERROR=$(launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>&1); do
+    if [ "$ATTEMPT" -ge 15 ]; then
+        echo "$ERROR" >&2
+        echo "The lid watcher did not start. Run this again, or undo with: $OFF_COMMAND" >&2
+        exit 1
+    fi
+    ATTEMPT=$((ATTEMPT + 1))
+    sleep 1
+done
 
 echo "==> Done. Close the lid: the Mac stays awake and the screen turns off in ~2s."
 if [ "$MODE" = "continuous" ]; then
@@ -71,4 +90,4 @@ fi
 if [ "$MUTE_WHEN_CLOSED" = "true" ]; then
     echo "    Mute-when-closed mode is enabled; previous mute state returns when the lid opens."
 fi
-echo "    Keep it plugged in. Revert anytime with ./uninstall.sh"
+echo "    Keep it plugged in. Revert anytime with $OFF_COMMAND"
