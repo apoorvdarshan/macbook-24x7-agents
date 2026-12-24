@@ -46,12 +46,15 @@ if [ "$MUTE_WHEN_CLOSED" = "false" ] && [ -f "$AUDIO_STATE_FILE" ]; then
     rmdir "$AUDIO_STATE_DIR" 2>/dev/null || true
 fi
 
+# Create these first: a new macOS account may not have LaunchAgents yet, and
+# failing later would leave sleep disabled with no watcher running.
+mkdir -p "$HOME/bin" "$HOME/Library/LaunchAgents"
+
 echo "==> Disabling sleep (needs sudo)..."
 sudo pmset -a sleep 0
 sudo pmset -a disablesleep 1
 
 echo "==> Installing lid watcher (turns display off on lid close)..."
-mkdir -p "$HOME/bin"
 cp lid-display-off.sh "$HOME/bin/lid-display-off.sh"
 chmod +x "$HOME/bin/lid-display-off.sh"
 

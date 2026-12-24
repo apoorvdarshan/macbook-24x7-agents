@@ -10,8 +10,9 @@ TEST_CASE_COUNT=0
 
 # Each scenario row is one watcher poll:
 # lid, external mute change (- means none), getter result, mute result,
-# unmute result, optional atomic-save result. Setter "changed-fail" means
-# the command changed the output but still returned an error.
+# unmute result, optional atomic-save result, optional lid state when it is
+# read again before blanking (defaults to the first). Setter "changed-fail"
+# means the command changed the output but still returned an error.
 cat > "$TEST_TMP/bin/ioreg" <<'EOF'
 #!/bin/sh
 case "$*" in
@@ -19,10 +20,14 @@ case "$*" in
     poll=$(cat "$LIDWATCH_TEST_DIR/poll")
     row=$(sed -n "${poll}p" "$LIDWATCH_TEST_DIR/plan")
     set -- $row
-    if [ "$2" != - ]; then
+    lid=$1
+    if [ "$(cat "$LIDWATCH_TEST_DIR/lid-poll")" = "$poll" ]; then
+      lid=${7:-$1}
+    elif [ "$2" != - ]; then
       printf '%s\n' "$2" > "$LIDWATCH_TEST_DIR/muted"
     fi
-    printf '    "AppleClamshellState" = %s\n' "$1"
+    printf '%s\n' "$poll" > "$LIDWATCH_TEST_DIR/lid-poll"
+    printf '    "AppleClamshellState" = %s\n' "$lid"
     ;;
   *IOHIDSystem*)
     printf '    "HIDIdleTime" = %s\n' "$LIDWATCH_HID_IDLE_NS"
@@ -114,6 +119,7 @@ run_session() {
   test_idle=${3:-10000000000}
   cat > "$test_dir/plan"
   printf '1\n' > "$test_dir/poll"
+  : > "$test_dir/lid-poll"
   : > "$test_dir/audio.log"
   : > "$test_dir/display.log"
   : > "$test_dir/snapshots.log"
@@ -171,6 +177,27 @@ Yes - ok ok ok
 EOF
 assert_blanks 3
 assert_file audio.log ''
+
+# The lid can open while the mute command runs. Never blank an open Mac.
+new_case continuous-opened-before-blank false
+run_session continuous true 0 <<'EOF'
+Yes - ok ok ok
+Yes - ok ok ok ok No
+No - ok ok ok
+EOF
+assert_blanks 1
+assert_file snapshots.log '1 true false
+2 true false
+3 false absent'
+
+# Closing again before the next poll must still count as a new close.
+new_case transition-reclosed-after-skipped-blank false
+run_session transition true <<'EOF'
+Yes - ok ok ok ok No
+Yes - ok ok ok
+Yes - ok ok ok
+EOF
+assert_blanks 1
 
 # Both display modes must enforce audio independently, even without input.
 for test_mode in transition continuous; do

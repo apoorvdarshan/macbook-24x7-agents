@@ -84,17 +84,30 @@ input_was_recent() {
   [ "$idle_ns" -lt 3000000000 ]
 }
 
+read_lid() {
+  ioreg -r -k AppleClamshellState -d 4 2>/dev/null | awk '/"AppleClamshellState"/ { print $NF; exit }'
+}
+
+blank_display() {
+  # Muting can take seconds on a busy Mac, so the lid may have opened since
+  # this poll began. Updating state also lets a quick re-close blank again.
+  state=$(read_lid)
+  if [ "$state" = "Yes" ]; then
+    pmset displaysleepnow
+  fi
+}
+
 prev=""
 while true; do
-  state=$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null | awk '/"AppleClamshellState"/ { print $NF; exit }')
+  state=$(read_lid)
   if [ "$state" = "Yes" ]; then
     if [ "$mute_when_closed" = "true" ]; then
       mute_audio
     fi
     if [ "$prev" != "Yes" ]; then
-      pmset displaysleepnow
+      blank_display
     elif [ "$mode" = "continuous" ] && input_was_recent; then
-      pmset displaysleepnow
+      blank_display
     fi
   elif [ "$state" = "No" ] && [ "$mute_when_closed" = "true" ]; then
     restore_audio
