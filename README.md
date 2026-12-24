@@ -35,6 +35,8 @@ mac24x7 on
 That's it. `mac24x7 on` asks for your password once, then: close the lid → Mac keeps
 running, screen turns off. Reopen the lid (tap a key) to wake the display.
 
+Built for Apple Silicon and Intel MacBooks on macOS 11 or newer.
+
 ```sh
 mac24x7 status   # is it on, and with which options?
 mac24x7 off      # back to normal macOS sleep
@@ -106,7 +108,8 @@ Swift program does it instead: [`lidwatch`](lidwatch.swift) asks macOS to report
 changes and runs `pmset displaysleepnow` when the lid closes. It also reads the lid
 sensor itself every 2 seconds, in case a report is missed. Only the display sleeps —
 agents keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the
-watcher alive and starts it at login.
+watcher alive and starts it at login. It uses about 16 seconds of CPU time a day
+(measured on an M4 MacBook with the lid open).
 
 By default, display blanking happens only when the lid changes from open to closed. In
 `--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
