@@ -6,7 +6,7 @@
     <string>com.__USER__.lidwatch</string>
     <key>ProgramArguments</key>
     <array>
-        <string>__HOME__/bin/lid-display-off.sh</string>
+        <string>__HOME__/bin/lidwatch</string>
         <string>--mode=__MODE__</string>
         <string>--mute-when-closed=__MUTE_WHEN_CLOSED__</string>
     </array>

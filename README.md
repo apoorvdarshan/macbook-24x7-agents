@@ -33,8 +33,7 @@ mac24x7 on
 ```
 
 That's it. `mac24x7 on` asks for your password once, then: close the lid → Mac keeps
-running, screen turns off within ~2 seconds. Reopen the lid (tap a key) to wake the
-display.
+running, screen turns off. Reopen the lid (tap a key) to wake the display.
 
 ```sh
 mac24x7 status   # is it on, and with which options?
@@ -78,6 +77,9 @@ cd macbook-24x7-agents
 ./uninstall.sh   # same as mac24x7 off
 ```
 
+This builds the watcher on your Mac, which needs Apple's command line tools
+(`xcode-select --install`).
+
 ## What it does (manual steps, if you'd rather run them yourself)
 
 ### 1. Never idle-sleep
@@ -100,11 +102,11 @@ lid does nothing to the system.
 ### 3. Turn the display off when the lid closes
 
 With `disablesleep 1`, macOS no longer blanks the screen on lid close, so a tiny
-watcher does it instead: [`lid-display-off.sh`](lid-display-off.sh) polls the lid
-sensor (`ioreg … AppleClamshellState`) every 2 seconds and runs
-`pmset displaysleepnow` the moment the lid closes. Only the display sleeps — agents
-keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the watcher
-alive and starts it at login.
+Swift program does it instead: [`lidwatch`](lidwatch.swift) asks macOS to report lid
+changes and runs `pmset displaysleepnow` when the lid closes. It also reads the lid
+sensor itself every 2 seconds, in case a report is missed. Only the display sleeps —
+agents keep running. A LaunchAgent ([template](lidwatch.plist.template)) keeps the
+watcher alive and starts it at login.
 
 By default, display blanking happens only when the lid changes from open to closed. In
 `--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
@@ -114,8 +116,8 @@ without repeatedly issuing display-sleep commands when nobody is interacting
 with the Mac.
 
 With `--mute-when-closed`, the same watcher remembers the current macOS output
-mute state once, then reasserts mute every ~2 seconds while the lid is closed.
-This also retries failed mute commands and re-mutes the current output if an app,
+mute state once, then checks every ~2 seconds that the Mac is still muted while the
+lid is closed. This retries a mute that failed and re-mutes the current output if an app,
 volume control, or audio-route change unmutes it. Audio enforcement works in both
 display modes; `--keep-displays-off` is not required for repeated muting.
 When the lid opens, the watcher restores the remembered mute state, retrying if
@@ -147,9 +149,9 @@ Best proof: close the lid and SSH in from your phone.
   turn the option off when you need to use an attached display normally.
 - **Mute-when-closed affects output audio.** Alarms or other software that bypasses
   the normal macOS output-mute control may behave differently.
-- **Muting is polled, not instantaneous.** A sound can briefly get through before
-  the next ~2-second check after closing the lid or an external unmute. Muting
-  also depends on macOS accepting the audio command; failures are retried.
+- **Re-muting is not instant.** If something unmutes the Mac while the lid is closed,
+  sound can get through until the next ~2-second check. Outputs without a mute
+  control, such as many HDMI displays, cannot be muted.
 - **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
   display immediately at any time without sleeping anything.
 
@@ -159,7 +161,7 @@ Best proof: close the lid and SSH in from your phone.
 sudo pmset -a disablesleep 0
 sudo pmset -a sleep 1
 launchctl bootout gui/$(id -u)/com.$(whoami).lidwatch
-rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
+rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lidwatch
 ```
 
 ## Files
@@ -169,7 +171,8 @@ rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lid-display-off.sh
 | `mac24x7` | The command Homebrew installs: `on`, `off` and `status` |
 | `install.sh` | One-shot setup: pmset changes + installs & starts the watcher |
 | `uninstall.sh` | Reverts everything to macOS defaults |
-| `lid-display-off.sh` | Watcher: manages display blanking and optional lid-closed muting |
+| `lidwatch.swift` | Watcher: manages display blanking and optional lid-closed muting |
+| `build.sh` | Builds the watcher; `install.sh` runs it when needed |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
-| `tests/test-lid-display-off.sh` | Verifies display and mute modes with mocked macOS commands |
+| `tests/test-lidwatch.sh` | Verifies display and mute modes against a pretend Mac |
 | `tests/test-cli.sh` | Verifies `mac24x7` on, off and status with mocked macOS commands |

@@ -1,5 +1,7 @@
-# Manual only. Tests the scripts, then publishes them as a GitHub Release.
-# The Homebrew tap picks up new releases by itself within six hours.
+# Manual only. Tests everything, builds the watcher for Apple Silicon and Intel,
+# then publishes a GitHub Release. The Homebrew tap picks up new releases by itself
+# within six hours, but its formula lists the files to install: update that first
+# when files here are added, renamed or removed.
 name: Release
 
 on:
@@ -36,14 +38,15 @@ jobs:
         run: '[ "$(./mac24x7 --version)" = "mac24x7 $VERSION" ]'
       - name: Test
         run: |
-          tests/test-lid-display-off.sh
+          tests/test-lidwatch.sh
           tests/test-cli.sh
       - name: Package
         run: |
-          mkdir dist
-          git archive --format=tar.gz --prefix="macbook-24x7-agents-$VERSION/" \
-            --output="dist/macbook-24x7-agents-$VERSION.tar.gz" HEAD \
-            mac24x7 install.sh uninstall.sh lid-display-off.sh lidwatch.plist.template README.md LICENSE
+          ./build.sh --universal
+          name="macbook-24x7-agents-$VERSION"
+          mkdir -p dist "build/$name"
+          cp -p mac24x7 install.sh uninstall.sh lidwatch lidwatch.plist.template README.md LICENSE "build/$name/"
+          tar -czf "dist/$name.tar.gz" -C build "$name"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release

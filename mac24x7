@@ -49,7 +49,7 @@ status() {
         fi
         echo "Watcher:  running"
         echo "Options: ${options:- none}"
-        if ! cmp -s lid-display-off.sh "$HOME/bin/lid-display-off.sh"; then
+        if [ lidwatch.swift -nt lidwatch ] || ! cmp -s lidwatch "$HOME/bin/lidwatch"; then
             echo "Update:   run \"mac24x7 on$options\" to switch to this version's watcher"
         fi
     else

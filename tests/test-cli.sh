@@ -8,7 +8,8 @@ trap 'rm -rf "$TEST_TMP"' EXIT HUP INT TERM
 export TEST_TMP
 mkdir "$TEST_TMP/bin" "$TEST_TMP/home"
 PLIST="$TEST_TMP/home/Library/LaunchAgents/com.tester.lidwatch.plist"
-WATCHER="$TEST_TMP/home/bin/lid-display-off.sh"
+WATCHER="$TEST_TMP/home/bin/lidwatch"
+OLD_WATCHER="$TEST_TMP/home/bin/lid-display-off.sh"
 
 cat > "$TEST_TMP/bin/sudo" <<'EOF'
 #!/bin/sh
@@ -95,21 +96,27 @@ echo 501 > "$TEST_TMP/uid"
 # A new account has no ~/bin or ~/Library/LaunchAgents.
 run 0 on
 says "Revert anytime with mac24x7 off"
-cmp -s "$ROOT/lid-display-off.sh" "$WATCHER" || fail "watcher was not installed"
+cmp -s "$ROOT/lidwatch" "$WATCHER" || fail "watcher was not installed"
 [ "$(cat "$TEST_TMP/disablesleep") $(cat "$TEST_TMP/sleep")" = "1 0" ] || fail "sleep is not disabled"
 /usr/bin/plutil -lint "$PLIST" > /dev/null || fail "invalid LaunchAgent"
 run 0 status
 says "Watcher:  running"
 says "Options:  none"
 
-# Turning it on again changes the options, even if launchd refuses at first.
+# Turning it on again changes the options, even if launchd refuses at first. It
+# also replaces the shell script from version 1.0.0. The running watcher's file
+# must be swapped, not overwritten, or macOS kills the new one.
 echo 3 > "$TEST_TMP/refusals"
+touch "$OLD_WATCHER"
+before=$(stat -f %i "$WATCHER")
 run 0 on --keep-displays-off --mute-when-closed
+[ ! -e "$OLD_WATCHER" ] || fail "the old watcher was left behind"
+[ "$(stat -f %i "$WATCHER")" != "$before" ] || fail "the watcher was overwritten in place"
 run 0 status
 says "Options:  --keep-displays-off --mute-when-closed"
 
 # After an upgrade, status gives the command that keeps the same options.
-echo '# old version' >> "$WATCHER"
+echo 'old version' > "$WATCHER"
 run 0 status
 says 'run "mac24x7 on --keep-displays-off --mute-when-closed"'
 
@@ -121,9 +128,20 @@ run 1 status
 echo 0 > "$TEST_TMP/refusals"
 
 run 0 on
+touch "$OLD_WATCHER"
 run 0 off
 [ "$(cat "$TEST_TMP/disablesleep") $(cat "$TEST_TMP/sleep")" = "0 1" ] || fail "sleep was not restored"
-[ ! -e "$PLIST" ] && [ ! -e "$WATCHER" ] || fail "off left files behind"
+[ ! -e "$PLIST" ] && [ ! -e "$WATCHER" ] && [ ! -e "$OLD_WATCHER" ] || fail "off left files behind"
 run 1 status
+
+# A clone without a built watcher, on a Mac that cannot build it.
+mkdir "$TEST_TMP/clone"
+cp "$ROOT"/*.sh "$ROOT/mac24x7" "$ROOT/lidwatch.swift" "$ROOT/lidwatch.plist.template" "$TEST_TMP/clone/"
+printf '#!/bin/sh\nexit 1\n' > "$TEST_TMP/bin/xcrun"
+chmod +x "$TEST_TMP/bin/xcrun"
+ROOT="$TEST_TMP/clone"
+run 1 on
+says "xcode-select --install"
+[ "$(cat "$TEST_TMP/disablesleep")" = 0 ] || fail "a failed build changed sleep settings"
 
 printf 'command tests: OK\n'

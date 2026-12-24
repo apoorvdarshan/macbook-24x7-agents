@@ -39,6 +39,13 @@ for arg in "$@"; do
     esac
 done
 
+# Releases include the watcher; a clone builds it. Do this before changing
+# anything, so a failed build leaves the Mac as it was.
+if [ ! -x lidwatch ] || [ lidwatch.swift -nt lidwatch ]; then
+    echo "==> Building the lid watcher..."
+    ./build.sh
+fi
+
 AUDIO_STATE_DIR="$HOME/Library/Application Support/macbook-24x7-agents"
 AUDIO_STATE_FILE="$AUDIO_STATE_DIR/audio-mute-state"
 if [ "$MUTE_WHEN_CLOSED" = "false" ] && [ -f "$AUDIO_STATE_FILE" ]; then
@@ -64,8 +71,10 @@ sudo pmset -a sleep 0
 sudo pmset -a disablesleep 1
 
 echo "==> Installing lid watcher (turns display off on lid close)..."
-cp lid-display-off.sh "$HOME/bin/lid-display-off.sh"
-chmod +x "$HOME/bin/lid-display-off.sh"
+# Swap the file instead of overwriting it: macOS kills a program whose signed
+# file changes underneath it.
+cp lidwatch "$HOME/bin/lidwatch.new"
+mv -f "$HOME/bin/lidwatch.new" "$HOME/bin/lidwatch"
 
 LABEL="com.$(whoami).lidwatch"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -83,7 +92,10 @@ until ERROR=$(launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>&1); do
     sleep 1
 done
 
-echo "==> Done. Close the lid: the Mac stays awake and the screen turns off in ~2s."
+# Version 1.0.0 used a shell script as the watcher.
+rm -f "$HOME/bin/lid-display-off.sh"
+
+echo "==> Done. Close the lid: the Mac stays awake and the screen turns off."
 if [ "$MODE" = "continuous" ]; then
     echo "    Keep-displays-off mode is enabled; input cannot keep a display awake while the lid is closed."
 fi
