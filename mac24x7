@@ -1,6 +1,6 @@
 #!/bin/sh
 # One command for the scripts in this folder: on, off and status.
-VERSION="1.0.0"
+VERSION="1.1.0"
 cd "$(dirname "$0")" || exit 1
 
 usage() {

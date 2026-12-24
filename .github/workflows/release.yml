@@ -1,7 +1,6 @@
 # Manual only. Tests everything, builds the watcher for Apple Silicon and Intel,
 # then publishes a GitHub Release. The Homebrew tap picks up new releases by itself
-# within six hours, but its formula lists the files to install: update that first
-# when files here are added, renamed or removed.
+# within six hours, and installs every file in the package.
 name: Release
 
 on:
