@@ -20,6 +20,8 @@ struct Step {
     var muting = Outcome.ok
     var unmuting = Outcome.ok
     var canSave = true
+    /// A call or an app turns the display on first, without any input.
+    var displayWakes = false
 }
 
 let closed = Step(lid: true)
@@ -37,6 +39,9 @@ final class Scenario {
     var muted: Bool
     var idle: Double = 10
     var blanks = 0
+    /// nil when macOS doesn't say.
+    var displayIsOn: Bool? = true
+    var displayStaysOn = false
     /// Mute changes, as "check action". Cleared for each session.
     var changes: [String] = []
     /// After each check: "muted saved", where saved is the file or "-".
@@ -70,7 +75,11 @@ final class Scenario {
                 return step.lid
             },
             secondsSinceInput: { self.idle },
-            blankDisplay: { self.blanks += 1 },
+            displayIsOn: { self.displayIsOn },
+            blankDisplay: {
+                self.blanks += 1
+                if self.displayIsOn != nil { self.displayIsOn = self.displayStaysOn }
+            },
             isMuted: { step.hasMuteControl ? self.muted : nil },
             setMuted: { target in
                 self.changes.append("\(number) \(target ? "mute" : "unmute")")
@@ -85,6 +94,7 @@ final class Scenario {
             step = next
             lidReads = 0
             if let external = step.externalMute { muted = external }
+            if step.displayWakes { displayIsOn = true }
             let folder = file.deletingLastPathComponent().path
             try! FileManager.default.setAttributes(
                 [.posixPermissions: step.canSave ? 0o700 : 0o500], ofItemAtPath: folder)
@@ -129,6 +139,29 @@ enum Tests {
         active.expect("blanks", active.blanks, 3)
         active.run(keepDisplaysOff: false, mute: false, [closed, closed, closed])
         active.expect("blanks without keep off", active.blanks, 1)
+
+        let wakes = step(closed) { $0.displayWakes = true }
+        for keepOff in [false, true] {
+            let call = Scenario("woken without input, keep off \(keepOff)", muted: false)
+            call.run(keepDisplaysOff: keepOff, mute: false, [closed, closed, wakes, closed, wakes, closed])
+            call.expect("blanks", call.blanks, keepOff ? 3 : 1)
+        }
+
+        // Don't keep running pmset for a display that never turns off.
+        let stuck = Scenario("display that stays on", muted: false)
+        stuck.displayStaysOn = true
+        stuck.run(keepDisplaysOff: true, mute: false, Array(repeating: closed, count: 9))
+        stuck.expect("blanks", stuck.blanks, 3)
+        stuck.run(keepDisplaysOff: true, mute: false, Array(repeating: closed, count: 9) + [open, closed, closed])
+        stuck.expect("blanks after closing again", stuck.blanks, 5)
+        stuck.idle = 0
+        stuck.run(keepDisplaysOff: true, mute: false, Array(repeating: closed, count: 9))
+        stuck.expect("blanks with input", stuck.blanks, 9)
+
+        let unknown = Scenario("unknown display state", muted: false)
+        unknown.displayIsOn = nil
+        unknown.run(keepDisplaysOff: true, mute: false, [closed, closed, closed])
+        unknown.expect("blanks", unknown.blanks, 1)
 
         // The lid can open while muting. Never blank an open Mac.
         let opened = Scenario("opened before blanking", muted: false)

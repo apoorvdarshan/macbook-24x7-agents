@@ -3,6 +3,7 @@
 // macOS no longer blanks the screen on lid close by itself.
 
 import CoreAudio
+import CoreGraphics
 import Foundation
 import IOKit
 
@@ -12,6 +13,8 @@ struct Mac {
     var lidIsClosed: () -> Bool?
     /// Time since the last keyboard or pointer event.
     var secondsSinceInput: () -> Double?
+    /// Whether any display is on. nil when macOS doesn't say.
+    var displayIsOn: () -> Bool?
     var blankDisplay: () -> Void
     /// nil when the current output has no mute control, like many HDMI displays.
     var isMuted: () -> Bool?
@@ -25,6 +28,8 @@ final class Watcher {
     private let muteWhenClosed: Bool
     private let muteStateFile: URL
     private var wasClosed = false
+    /// Blanks since the displays were last seen off.
+    private var blanks = 0
 
     init(mac: Mac, keepDisplaysOff: Bool, muteWhenClosed: Bool, muteStateFile: URL) {
         self.mac = mac
@@ -34,21 +39,33 @@ final class Watcher {
     }
 
     /// Runs when the lid moves and every two seconds, which also retries audio
-    /// changes that failed and notices input that woke a display.
+    /// changes that failed and notices a display that came back on.
     func check() {
         var closed = mac.lidIsClosed()
         if closed == true {
             if muteWhenClosed { mute() }
-            if !wasClosed || (keepDisplaysOff && inputWasRecent()) {
+            if !wasClosed { blanks = 0 }
+            if !wasClosed || (keepDisplaysOff && shouldBlankAgain()) {
                 // Muting can be slow on a busy Mac, so the lid may have opened
                 // since. Reading it again also lets a quick re-close blank again.
                 closed = mac.lidIsClosed()
-                if closed == true { mac.blankDisplay() }
+                if closed == true {
+                    mac.blankDisplay()
+                    blanks += 1
+                }
             }
         } else if closed == false, muteWhenClosed {
             restoreAudio()
         }
         wasClosed = closed == true
+    }
+
+    /// Calls, a charger being plugged in and apps can turn a display on without
+    /// any input. Give up on one that stays on, instead of trying forever.
+    private func shouldBlankAgain() -> Bool {
+        if mac.displayIsOn() != true { blanks = 0 }
+        else if blanks < 3 { return true }
+        return inputWasRecent()
     }
 
     private func inputWasRecent() -> Bool {
@@ -100,6 +117,12 @@ extension Mac {
             lidIsClosed: { property("AppleClamshellState", of: powerManager) as? Bool },
             secondsSinceInput: {
                 (property("HIDIdleTime", of: input) as? NSNumber).map { $0.doubleValue / 1_000_000_000 }
+            },
+            displayIsOn: {
+                var displays = [CGDirectDisplayID](repeating: 0, count: 16)
+                var count: UInt32 = 0
+                guard CGGetOnlineDisplayList(16, &displays, &count) == .success, count > 0 else { return nil }
+                return displays.prefix(Int(count)).contains { CGDisplayIsAsleep($0) == 0 }
             },
             blankDisplay: {
                 let pmset = Process()

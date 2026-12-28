@@ -14,7 +14,7 @@ fi
 
 usage() {
     echo "Usage: $ON_COMMAND [--keep-displays-off] [--mute-when-closed]"
-    echo "  --keep-displays-off  Re-blank displays after input while the lid is closed."
+    echo "  --keep-displays-off  Turn displays off again if anything wakes them while the lid is closed."
     echo "  --mute-when-closed    Mute audio while closed and restore its previous state when opened."
 }
 
@@ -97,7 +97,7 @@ rm -f "$HOME/bin/lid-display-off.sh"
 
 echo "==> Done. Close the lid: the Mac stays awake and the screen turns off."
 if [ "$MODE" = "continuous" ]; then
-    echo "    Keep-displays-off mode is enabled; input cannot keep a display awake while the lid is closed."
+    echo "    Keep-displays-off mode is enabled; nothing can keep a display awake while the lid is closed."
 fi
 if [ "$MUTE_WHEN_CLOSED" = "true" ]; then
     echo "    Mute-when-closed mode is enabled; previous mute state returns when the lid opens."

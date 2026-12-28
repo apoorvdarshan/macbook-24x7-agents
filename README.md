@@ -50,15 +50,16 @@ command to switch to the new one with your current options.
 
 ### Options
 
-If keyboard or mouse input wakes an external display while the lid remains
-closed, enable the optional keep-displays-off mode:
+Keyboard or mouse input, an incoming call, plugging in the charger or an app can
+wake a display while the lid is closed. To turn it off again, enable the optional
+keep-displays-off mode:
 
 ```sh
 mac24x7 on --keep-displays-off
 ```
 
-This checks for recent keyboard and mouse activity every ~2 seconds while the
-lid is closed, and re-blanks all connected displays only after input occurs.
+This checks every ~2 seconds while the lid is closed, and turns all connected
+displays off again only if one came back on or there was recent input.
 
 To also silence app and notification audio while the lid is closed, preserving
 and restoring your previous mute state when it opens:
@@ -112,11 +113,11 @@ watcher alive and starts it at login. It uses about 16 seconds of CPU time a day
 (measured on an M4 MacBook with the lid open).
 
 By default, display blanking happens only when the lid changes from open to closed. In
-`--keep-displays-off` mode, it also checks macOS's keyboard/mouse idle timer
-while the lid is closed and runs `pmset displaysleepnow` only after recent input.
-This prevents keyboard or mouse activity from leaving an external display awake
-without repeatedly issuing display-sleep commands when nobody is interacting
-with the Mac.
+`--keep-displays-off` mode, it also checks whether a display is on, and macOS's
+keyboard/mouse idle timer, while the lid is closed. It runs `pmset displaysleepnow`
+again only if a display is on or there was recent input. If a display stays on
+after three tries, it stops until that display turns off, you use the keyboard or
+mouse, or the lid closes again.
 
 With `--mute-when-closed`, the same watcher remembers the current macOS output
 mute state once, then checks every ~2 seconds that the Mac is still muted while the
@@ -147,8 +148,8 @@ Best proof: close the lid and SSH in from your phone.
   a pillow/blanket, give it airflow.
 - **Manual sleep stops working.** While `disablesleep 1` is set, Apple menu → Sleep
   does nothing. Undo first if you actually want to sleep it.
-- **Keep-displays-off mode is strict.** Keyboard and mouse activity may briefly wake
-  a display, but the watcher blanks it again within ~2 seconds. Open the lid or
+- **Keep-displays-off mode is strict.** Input, calls and apps may briefly wake a
+  display, but the watcher turns it off again within about 2 seconds. Open the lid or
   turn the option off when you need to use an attached display normally.
 - **Mute-when-closed affects output audio.** Alarms or other software that bypasses
   the normal macOS output-mute control may behave differently.

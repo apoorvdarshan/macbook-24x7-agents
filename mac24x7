@@ -1,6 +1,6 @@
 #!/bin/sh
 # One command for the scripts in this folder: on, off and status.
-VERSION="1.1.0"
+VERSION="1.1.1"
 cd "$(dirname "$0")" || exit 1
 
 usage() {
@@ -14,7 +14,7 @@ Usage:
   mac24x7 --version      Show the version
 
 Options for "on" (run it again without one to turn that option off):
-  --keep-displays-off    Re-blank displays after input while the lid is closed
+  --keep-displays-off    Turn displays off again if anything wakes them
   --mute-when-closed     Mute audio while closed; restore it when the lid opens
 EOF
 }
