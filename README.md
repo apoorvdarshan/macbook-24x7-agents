@@ -228,6 +228,7 @@ rm -f ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lidwatch
 | `lidwatch.swift` | Watcher: display blanking and muting while the lid is closed |
 | `blackout.swift` | Watcher: turning everything black with the lid open |
 | `menubar.swift` | Watcher: the optional menu bar icon |
+| `settings.swift` | The options, shared by the app and the menu bar icon |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
 | `build.sh`, `build-app.sh`, `package.sh` | Build the watcher, the app and the release files |
 | `tests/` | Tests against a pretend Mac and mocked macOS commands |

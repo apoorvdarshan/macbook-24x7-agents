@@ -51,46 +51,6 @@ enum Links {
     static let issues = URL(string: "https://github.com/apoorvdarshan/macbook-24x7-agents/issues")!
     static let sponsor = URL(string: "https://github.com/sponsors/apoorvdarshan")!
     static let latest = URL(string: "https://api.github.com/repos/apoorvdarshan/macbook-24x7-agents/releases/latest")!
-    static let permission = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-}
-
-// MARK: - Options
-
-/// The options of `mac24x7 on`. With neither the lid nor the button, it is off.
-struct Settings: Equatable {
-    var lid = false
-    var keepDisplaysOff = false
-    var mute = false
-    var button = false
-    var ignoreInput = false
-    var menuBar = true
-
-    var isOn: Bool { lid || button }
-
-    /// The mac24x7 command that applies these settings.
-    var command: [String] {
-        guard isOn else { return ["off"] }
-        var command = ["on"]
-        if lid, keepDisplaysOff { command.append("--keep-displays-off") }
-        if lid, mute { command.append("--mute-when-closed") }
-        if button { command.append(lid ? "--power-button" : "--only-power-button") }
-        if button, ignoreInput { command.append("--ignore-input") }
-        if menuBar { command.append("--menu-bar") }
-        return command
-    }
-
-    /// Reads them back from the installed watcher's arguments.
-    init(watcher arguments: [String]) {
-        lid = !arguments.contains("--lid=false")
-        keepDisplaysOff = arguments.contains("--mode=continuous")
-        mute = arguments.contains("--mute-when-closed=true")
-        button = arguments.contains("--power-button=true")
-        ignoreInput = arguments.contains("--ignore-input=true")
-        menuBar = arguments.contains("--menu-bar=true")
-    }
-
-    init() {}
 }
 
 // MARK: - Model
@@ -106,7 +66,7 @@ final class Model: ObservableObject {
 
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
-    private let resources = Bundle.main.resourceURL!
+    private let command = Command(resources: Bundle.main.resourceURL!)
     private let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
     private var timer: Timer?
 
@@ -128,11 +88,13 @@ final class Model: ObservableObject {
     }
 
     func goDark() {
-        Task {
-            isBusy = true
-            let result = await run(["dark"])
-            isBusy = false
-            if result.status != 0 { problem = result.output }
+        isBusy = true
+        DispatchQueue.global().async { [command] in
+            let result = command.run(["dark"])
+            DispatchQueue.main.async {
+                self.isBusy = false
+                if result.status != 0 { self.problem = result.output }
+            }
         }
     }
 
@@ -169,68 +131,15 @@ final class Model: ObservableObject {
             && arguments.first?.hasPrefix(Bundle.main.bundleURL.resolvingSymlinksInPath().path + "/") == true
     }
 
-    // MARK: Changes
-
     private func apply(_ new: Settings) {
         guard !isBusy else { return }
         let old = settings
         settings = new
         isBusy = true
-        Task {
-            defer { isBusy = false }
-            guard await allowSleepChange(new.lid) else {
-                settings = old
-                return
-            }
-            let result = await run(new.command)
-            if result.status != 0 {
-                settings = old
-                problem = result.output
-            }
-        }
-    }
-
-    /// Changing how the Mac sleeps needs an administrator. The command would ask
-    /// in Terminal, so do that part first, with the macOS password window.
-    private func allowSleepChange(_ awake: Bool) async -> Bool {
-        let script = resources.appendingPathComponent("sleep-settings.sh").path
-        let mode = awake ? "awake" : "normal"
-        if await run([script, mode, "--check"], as: "/bin/sh").status == 0 { return true }
-        let quoted = "'" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        let source = "do shell script \"/bin/sh \" & \(Self.literal(quoted)) & \" \(mode)\" with administrator privileges"
-        var error: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&error)
-        guard let error = error else { return true }
-        let cancelled = error[NSAppleScript.errorNumber] as? Int == -128
-        if !cancelled { problem = error[NSAppleScript.errorMessage] as? String ?? "macOS refused the change." }
-        return false
-    }
-
-    private static func literal(_ text: String) -> String {
-        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
-    }
-
-    /// Runs the mac24x7 command in this app.
-    private func run(_ arguments: [String], as program: String? = nil) async -> (status: Int32, output: String) {
-        let process = Process()
-        process.executableURL = program.map(URL.init(fileURLWithPath:)) ?? resources.appendingPathComponent("mac24x7")
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                do {
-                    try process.run()
-                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                    process.waitUntilExit()
-                    let output = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(returning: (process.terminationStatus, output))
-                } catch {
-                    continuation.resume(returning: (-1, error.localizedDescription))
-                }
-            }
+        command.apply(new) { outcome in
+            self.isBusy = false
+            if outcome != .done { self.settings = old }
+            if case .failed(let reason) = outcome { self.problem = reason }
         }
     }
 
@@ -319,7 +228,7 @@ struct ContentView: View {
 
     private var permission: some View {
         LabeledContent {
-            Button("Open Settings") { NSWorkspace.shared.open(Links.permission) }
+            Button("Open Settings") { NSWorkspace.shared.open(Settings.permissionPage) }
         } label: {
             Label("macOS has to allow this", systemImage: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)

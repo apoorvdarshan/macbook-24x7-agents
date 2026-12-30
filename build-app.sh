@@ -23,7 +23,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 ./build.sh $UNIVERSAL
 for ARCH in $ARCHS; do
-    xcrun swiftc -O -parse-as-library -target "$ARCH-apple-macos13" app/Mac24x7App.swift -o "$WORK/app-$ARCH"
+    xcrun swiftc -O -parse-as-library -target "$ARCH-apple-macos13" app/Mac24x7App.swift settings.swift -o "$WORK/app-$ARCH"
 done
 
 APP="$WORK/Mac24x7.app"

@@ -232,7 +232,7 @@ final class InputBlocker {
 /// use. Fingerprints still work, and so does holding the button to force the Mac
 /// off. macOS forgets this when it restarts.
 enum PowerButton {
-    private static let button: UInt64 = 0xC_0000_0040
+    private static let button: UInt64 = 0xC_0000_0030
     private static let f20: UInt64 = 0x7_0000_006F
     private static let property = "UserKeyMapping" as CFString
     private static let source = "HIDKeyboardModifierMappingSrc"
@@ -251,11 +251,15 @@ enum PowerButton {
 
     private static func change(_ edit: ([[String: UInt64]]) -> [[String: UInt64]]) {
         let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
-        for keyboard in IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] ?? []
-        where IOHIDServiceClientConformsTo(keyboard, UInt32(kHIDPage_GenericDesktop), UInt32(kHIDUsage_GD_Keyboard)) != 0 {
-            let keys = IOHIDServiceClientCopyProperty(keyboard, property) as? [[String: UInt64]] ?? []
+        // The built-in button is not part of the keyboard. It is a device of its own.
+        let kinds = [
+            (kHIDPage_Consumer, kHIDUsage_Csmr_ConsumerControl), (kHIDPage_GenericDesktop, kHIDUsage_GD_Keyboard),
+        ]
+        for device in IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] ?? []
+        where kinds.contains(where: { IOHIDServiceClientConformsTo(device, UInt32($0), UInt32($1)) != 0 }) {
+            let keys = IOHIDServiceClientCopyProperty(device, property) as? [[String: UInt64]] ?? []
             let edited = edit(keys)
-            if edited != keys { IOHIDServiceClientSetProperty(keyboard, property, edited as CFArray) }
+            if edited != keys { IOHIDServiceClientSetProperty(device, property, edited as CFArray) }
         }
     }
 }

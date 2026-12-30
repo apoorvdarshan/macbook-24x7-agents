@@ -288,7 +288,8 @@ enum Lidwatch {
             let app = NSApplication.shared
             app.setActivationPolicy(showsMenuBar ? .accessory : .prohibited)
             controller?.run()
-            let menuBar = showsMenuBar ? MenuBar(options: options, blackout: controller) : nil
+            let menuBar = showsMenuBar ? MenuBar(
+                    settings: Settings(watcher: CommandLine.arguments), blackout: controller) : nil
             withExtendedLifetime(menuBar) { app.run() }
         }
     }
