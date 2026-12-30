@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac24x7: keep your MacBook running with the lid closed</title>
+<meta name="description" content="A free Mac app that keeps AI agents running with the lid closed and the screen off. Or tap the power button to turn everything black while they work.">
+<link rel="canonical" href="https://mac24x7.apoorvdarshan.com/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:title" content="Mac24x7">
+<meta property="og:description" content="Close the lid. Your agents keep running.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mac24x7.apoorvdarshan.com/">
+<meta property="og:image" content="https://mac24x7.apoorvdarshan.com/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Mac24x7",
+  "url": "https://mac24x7.apoorvdarshan.com/",
+  "image": "https://mac24x7.apoorvdarshan.com/icon.png",
+  "description": "Keeps a MacBook running with the lid closed and the screen off, or turns everything black with the power button.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS 13 or newer",
+  "license": "https://github.com/apoorvdarshan/macbook-24x7-agents/blob/main/LICENSE",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Apoorv Darshan", "url": "https://apoorvdarshan.com/" }
+}
+</script>
+<style>
+:root { --text: #1d1d1f; --soft: #63636a; --line: #dcdce0; --back: #fff; --panel: #f5f5f7; --link: #0062cc; }
+@media (prefers-color-scheme: dark) {
+  :root { --text: #f2f2f4; --soft: #a2a2aa; --line: #38383d; --back: #161618; --panel: #212124; --link: #5aa9ff; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--back); color: var(--text);
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+main, footer { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--link); }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+h2 { font-size: 28px; margin: 0 0 16px; }
+h3 { font-size: 18px; margin: 0 0 4px; }
+p { margin: 0 0 12px; }
+section { padding: 48px 0; border-top: 1px solid var(--line); }
+.hero { display: grid; grid-template-columns: 1fr 400px; gap: 56px; align-items: center; padding: 64px 0; border: 0; }
+.hero img.icon { width: 104px; height: 104px; margin: 0 0 12px -10px; display: block; }
+.hero h1 { font-size: 46px; margin: 0 0 16px; }
+.hero .lead { font-size: 20px; color: var(--soft); margin-bottom: 28px; }
+.window { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 18px 50px rgb(0 0 0 / .18); }
+.button {
+  display: inline-block; padding: 13px 24px; border-radius: 10px; font-weight: 600; text-decoration: none;
+  background: var(--text); color: var(--back);
+}
+.button:hover { opacity: .85; }
+.small { font-size: 15px; color: var(--soft); }
+.hero .small { margin-top: 14px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.two p, dd, li { color: var(--soft); }
+ul { margin: 0; padding-left: 20px; }
+li { margin-bottom: 8px; }
+li b { color: var(--text); font-weight: 600; }
+dl { margin: 0; }
+dt { font-weight: 600; margin-top: 20px; }
+dt:first-child { margin-top: 0; }
+dd { margin: 4px 0 0; }
+pre { background: var(--panel); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 0 0 12px; font: 15px/1.5 ui-monospace, Menlo, monospace; }
+kbd { font: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; white-space: nowrap; }
+footer { padding-top: 28px; padding-bottom: 48px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; }
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; gap: 40px; padding: 40px 0; }
+  .hero h1 { font-size: 36px; }
+  .hero picture { max-width: 420px; }
+  .two { grid-template-columns: 1fr; gap: 28px; }
+  section { padding: 36px 0; }
+}
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div>
+      <img class="icon" src="icon.svg" alt="" width="104" height="104">
+      <h1>Close the lid. Your agents keep running.</h1>
+      <p class="lead">Mac24x7 keeps a MacBook awake with the lid closed and the screen off, so Claude Code, Codex and anything else can work all night.</p>
+      <a class="button" href="https://github.com/apoorvdarshan/macbook-24x7-agents/releases/latest/download/Mac24x7.dmg">Download for Mac</a>
+      <p class="small">Free and open source. macOS 13 or newer, Apple Silicon and Intel. Signed and notarized by Apple.</p>
+    </div>
+    <picture>
+      <source srcset="app-dark.webp" media="(prefers-color-scheme: dark)">
+      <img class="window" src="app-light.webp" width="920" height="1150" alt="The Mac24x7 window: switches for keeping the Mac running with the lid closed, turning displays off again, muting, blacking out with the power button, ignoring typing and clicks, and the menu bar icon.">
+    </picture>
+  </section>
+
+  <section>
+    <h2>Two ways to go dark</h2>
+    <div class="two">
+      <div>
+        <h3>With the lid closed</h3>
+        <p>macOS always sleeps when you close the lid. Mac24x7 keeps it awake and turns only the screen off. It can also mute the sound, and turn the display off again if a call or the charger wakes it.</p>
+      </div>
+      <div>
+        <h3>With the lid open</h3>
+        <p>Tap the power button. The screens and the keyboard light go dark and the sound mutes, while everything keeps running. Agents that take screenshots still see the real desktop. Tap again and it is all back as it was.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>You can't get stuck in the dark</h2>
+    <p>If the power button doesn't respond, any of these brings everything back:</p>
+    <ul>
+      <li>Press <kbd>Control</kbd> <kbd>Option</kbd> <kbd>Command</kbd> <kbd>B</kbd>.</li>
+      <li>Close the lid and open it again.</li>
+      <li>Run <code>mac24x7 dark off</code>, for example over SSH from your phone.</li>
+      <li>Restart the Mac. Holding the power button still forces it off.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What it changes on your Mac</h2>
+    <ul>
+      <li><b>Sleep settings.</b> The lid switch turns sleep off with Apple's <code>pmset</code>, so macOS asks for your password. Turning it off goes back to normal sleep.</li>
+      <li><b>A background helper.</b> It starts at login, watches the lid and listens for the power button. macOS shows it under Login Items.</li>
+      <li><b>The power button.</b> While its switch is on, a tap goes to Mac24x7 instead of locking the screen. Touch ID works as before.</li>
+      <li><b>One optional permission.</b> Ignoring typing and clicks while it is black needs you to allow Mac24x7Helper to control the Mac. Nothing else needs it, and it is off unless you turn it on.</li>
+    </ul>
+    <p style="margin-top:20px">Mac24x7 collects nothing. When you open its window, it asks GitHub whether there is a newer version.</p>
+  </section>
+
+  <section>
+    <h2>Good to know</h2>
+    <dl>
+      <dt>Should it stay plugged in?</dt>
+      <dd>Yes. A Mac that never sleeps drains its battery until it shuts down. Give it some air too, especially with the lid closed.</dd>
+      <dt>Do external monitors go dark?</dt>
+      <dd>Yes. On Apple Silicon, monitors that let the Mac set their brightness also dim their backlight. The others show black with the backlight on.</dd>
+      <dt>How do I remove it?</dt>
+      <dd>Turn off both main switches first, so your Mac goes back to normal sleep. Then move the app to the Trash.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Prefer Homebrew or the Terminal?</h2>
+    <p>Install the app, with the <code>mac24x7</code> command included:</p>
+    <pre>brew install --cask apoorvdarshan/tap/mac24x7</pre>
+    <p>Or only the command, which also runs on macOS 11 and 12:</p>
+    <pre>brew install apoorvdarshan/tap/macbook-24x7-agents
+mac24x7 on --power-button</pre>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/apoorvdarshan/macbook-24x7-agents">Source code</a>
+  <a href="https://github.com/apoorvdarshan/macbook-24x7-agents/releases">Releases</a>
+  <a href="https://github.com/apoorvdarshan/macbook-24x7-agents/issues">Report a problem</a>
+  <a href="https://github.com/apoorvdarshan/macbook-24x7-agents/blob/main/LICENSE">MIT License</a>
+  <a href="https://github.com/sponsors/apoorvdarshan">Support it</a>
+  <a href="https://apoorvdarshan.com/">Made by Apoorv Darshan</a>
+</footer>
+</body>
+</html>

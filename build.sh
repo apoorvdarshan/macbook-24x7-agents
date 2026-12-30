@@ -20,7 +20,7 @@ esac
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 for ARCH in $ARCHS; do
-    xcrun swiftc -O -parse-as-library -target "$ARCH-apple-macos11" lidwatch.swift -o "$WORK/lidwatch-$ARCH"
+    xcrun swiftc -O -parse-as-library -target "$ARCH-apple-macos11" lidwatch.swift blackout.swift menubar.swift -o "$WORK/lidwatch-$ARCH"
 done
 lipo -create "$WORK"/lidwatch-* -output "$WORK/lidwatch"
 if [ "${1:-}" = "--universal" ]; then

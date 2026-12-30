@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Mac24x7: a laptop that is almost shut, with two eyes awake inside</title>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2f55"/>
+      <stop offset=".55" stop-color="#141630"/>
+      <stop offset="1" stop-color="#090a17"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f97b5"/>
+      <stop offset="1" stop-color="#d9deee"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef1fa"/>
+      <stop offset="1" stop-color="#9aa2c0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffc83d" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffc83d" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="gap"><path d="M204 474h616v174H204z"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#night)"/>
+  <!-- the dark inside, and who is awake in there -->
+  <path d="M204 474h616v176H204z" fill="#04040a"/>
+  <g clip-path="url(#gap)">
+    <ellipse cx="396" cy="560" rx="190" ry="150" fill="url(#glow)"/>
+    <ellipse cx="628" cy="560" rx="190" ry="150" fill="url(#glow)"/>
+    <circle cx="396" cy="548" r="84" fill="#ffd34d"/>
+    <circle cx="628" cy="548" r="84" fill="#ffd34d"/>
+    <ellipse cx="414" cy="556" rx="35" ry="43" fill="#15110a"/>
+    <ellipse cx="610" cy="556" rx="35" ry="43" fill="#15110a"/>
+    <circle cx="427" cy="537" r="13" fill="#fff"/>
+    <circle cx="623" cy="537" r="13" fill="#fff"/>
+  </g>
+  <!-- lid, seen slightly from above -->
+  <path d="M312 318h400c20 0 34 8 44 24l72 118v8H196v-8l72-118c10-16 24-24 44-24z" fill="url(#lid)"/>
+  <path d="M192 458h640v12a24 24 0 0 1-24 24H216a24 24 0 0 1-24-24z" fill="#f7f9ff"/>
+  <!-- base -->
+  <path d="M160 646h704v24a48 48 0 0 1-48 48H208a48 48 0 0 1-48-48z" fill="url(#base)"/>
+  <path d="M432 646h160a24 24 0 0 1-24 24H456a24 24 0 0 1-24-24z" fill="#7d86a6"/>
+</svg>

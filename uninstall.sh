@@ -1,12 +1,11 @@
 #!/bin/sh
 # Reverts everything install.sh did, back to macOS defaults.
 set -e
+cd "$(dirname "$0")"
 
-echo "==> Restoring default sleep behavior (needs sudo)..."
-sudo pmset -a disablesleep 0
-sudo pmset -a sleep 1
+./sleep-settings.sh normal
 
-echo "==> Removing lid watcher..."
+echo "==> Removing the watcher..."
 LABEL="com.$(whoami).lidwatch"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 rm -f "$HOME/Library/LaunchAgents/$LABEL.plist" "$HOME/bin/lidwatch" \
@@ -25,7 +24,8 @@ if [ -f "$AUDIO_STATE_FILE" ]; then
             ;;
     esac
     rm -f "$AUDIO_STATE_FILE"
-    rmdir "$AUDIO_STATE_DIR" 2>/dev/null || true
 fi
+rm -f "$AUDIO_STATE_DIR/button-state"
+rmdir "$AUDIO_STATE_DIR" 2>/dev/null || true
 
 echo "==> Done. Lid close sleeps the Mac again."

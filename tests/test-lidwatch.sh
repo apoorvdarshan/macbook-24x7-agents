@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 TEST_TMP=$(mktemp -d)
 trap 'rm -rf "$TEST_TMP"' EXIT HUP INT TERM
 
-xcrun swiftc -parse-as-library -D TESTING lidwatch.swift tests/lidwatch-tests.swift -o "$TEST_TMP/tests"
+xcrun swiftc -parse-as-library -D TESTING lidwatch.swift blackout.swift menubar.swift tests/lidwatch-tests.swift -o "$TEST_TMP/tests"
 "$TEST_TMP/tests"
 
 ./build.sh

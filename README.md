@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="96" align="right" alt="Mac24x7 icon: a laptop almost shut, with two eyes awake inside">
+
 # MacBook 24×7 AI Agents — never sleep, lid closed, display off
 
 Keep a MacBook running AI agents (Claude Code, Codex, etc.) around the clock —
@@ -21,55 +23,68 @@ Keep a MacBook running AI agents (Claude Code, Codex, etc.) around the clock —
   inside the closed lid** — wasted power and heat — because the display normally only
   turns off as part of full sleep.
 
-This repo fixes all three, and everything is reversible.
+**Mac24x7** fixes all three, as an app or a command, and everything is reversible. It can
+also turn the screens black with the lid open.
 
-## Quick install
+## Install
 
-With [Homebrew](https://brew.sh):
+### The app
+
+**[Download Mac24x7](https://github.com/apoorvdarshan/macbook-24x7-agents/releases/latest/download/Mac24x7.dmg)**
+(macOS 13 or newer, Apple Silicon and Intel), or with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask apoorvdarshan/tap/mac24x7
+```
+
+<p align="center">
+  <picture>
+    <source srcset="docs/app-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="docs/app-light.webp" width="400" alt="The Mac24x7 window with a switch for each option">
+  </picture>
+</p>
+
+Turn on the lid, the power button, or both. More at
+[mac24x7.apoorvdarshan.com](https://mac24x7.apoorvdarshan.com/).
+
+### Only the command
+
+This also runs on macOS 11 and 12, and over SSH:
 
 ```sh
 brew install apoorvdarshan/tap/macbook-24x7-agents
 mac24x7 on
 ```
 
-That's it. `mac24x7 on` asks for your password once, then: close the lid → Mac keeps
-running, screen turns off. Reopen the lid (tap a key) to wake the display.
-
-Built for Apple Silicon and Intel MacBooks on macOS 11 or newer.
+`mac24x7 on` asks for your password once, then: close the lid → Mac keeps running,
+screen turns off. Reopen the lid (tap a key) to wake the display.
 
 ```sh
 mac24x7 status   # is it on, and with which options?
 mac24x7 off      # back to normal macOS sleep
 ```
 
-**Run `mac24x7 off` before `brew uninstall`.** Homebrew only removes the command, so
-without it your Mac would keep staying awake.
+The app and the command control the same thing. The app includes the command.
 
-After `brew upgrade`, run `mac24x7 status`. If the watcher changed, it prints the exact
+**Turn it off before you uninstall**, in the app or with `mac24x7 off`. Otherwise your
+Mac would keep staying awake.
+
+The app updates its watcher when you open it. With only the command, run
+`mac24x7 status` after `brew upgrade`: if the watcher changed, it prints the exact
 command to switch to the new one with your current options.
 
 ### Options
 
-Keyboard or mouse input, an incoming call, plugging in the charger or an app can
-wake a display while the lid is closed. To turn it off again, enable the optional
-keep-displays-off mode:
+| Option for `mac24x7 on` | What it does |
+|---|---|
+| `--keep-displays-off` | Turns displays off again within about 2 seconds if input, a call, the charger or an app wakes one while the lid is closed |
+| `--mute-when-closed` | Mutes while the lid is closed, then restores your sound |
+| `--power-button` | Tap the power button to turn everything black, and again to come back |
+| `--only-power-button` | The same, but closing the lid sleeps the Mac as usual |
+| `--ignore-input` | Ignores typing and clicks while it is black (needs a permission) |
+| `--menu-bar` | Shows an icon in the menu bar |
 
-```sh
-mac24x7 on --keep-displays-off
-```
-
-This checks every ~2 seconds while the lid is closed, and turns all connected
-displays off again only if one came back on or there was recent input.
-
-To also silence app and notification audio while the lid is closed, preserving
-and restoring your previous mute state when it opens:
-
-```sh
-mac24x7 on --keep-displays-off --mute-when-closed
-```
-
-Both options use the same lightweight lid watcher; no extra background process
-is installed. Run `mac24x7 on` again without an option to turn that option off.
+Combine them as you like. Run `mac24x7 on` again without an option to turn it off.
 
 ### Without Homebrew
 
@@ -81,7 +96,29 @@ cd macbook-24x7-agents
 ```
 
 This builds the watcher on your Mac, which needs Apple's command line tools
-(`xcode-select --install`).
+(`xcode-select --install`). `./build-app.sh` builds the app.
+
+## Everything black, with the lid open
+
+With `--power-button`, one tap turns the screens and the keyboard light off and mutes
+the sound. Agents keep working: the displays are still on, so screenshots and remote
+desktops show the real picture. Another tap brings your brightness, keyboard light and
+sound back as they were.
+
+You can't get stuck. Any of these also brings everything back:
+
+- <kbd>Control</kbd> <kbd>Option</kbd> <kbd>Command</kbd> <kbd>B</kbd>
+- closing the lid and opening it again
+- `mac24x7 dark off`, for example over SSH from your phone (`mac24x7 dark` turns it black)
+- restarting; holding the power button still forces the Mac off
+
+While this is on, a tap no longer locks the screen. Touch ID works as before.
+
+`--ignore-input` also ignores the keyboard, mouse and trackpad while it is black. Clicks
+and typing from agents still get through. macOS has to allow this once, in System
+Settings > Privacy & Security. Up to macOS 27.2, turn it on under **Accessibility**.
+Since macOS 27.3, open **System & App Protection Override**, click **+** and choose
+Mac24x7Helper (or `lidwatch` if you use only the command). Nothing else here needs it.
 
 ## What it does (manual steps, if you'd rather run them yourself)
 
@@ -127,6 +164,15 @@ display modes; `--keep-displays-off` is not required for repeated muting.
 When the lid opens, the watcher restores the remembered mute state, retrying if
 restoration fails. The original state survives mute failures and watcher restarts.
 
+### 4. Turn everything black with the lid open
+
+With `--power-button`, the watcher asks macOS to treat the power button as the F20 key,
+which it can listen for without a permission ([`blackout.swift`](blackout.swift)). macOS
+forgets that when it restarts, and the watcher undoes it when it stops. To go dark it
+sets every display to show black, turns the built-in brightness and the keyboard light
+to zero, and on Apple Silicon asks external monitors to dim their backlight (DDC/CI). It
+saves the original levels first, so they come back even after a crash.
+
 ## Verify it's working
 
 `mac24x7 status` checks the sleep setting and the watcher. To look yourself:
@@ -156,8 +202,11 @@ Best proof: close the lid and SSH in from your phone.
 - **Re-muting is not instant.** If something unmutes the Mac while the lid is closed,
   sound can get through until the next ~2-second check. Outputs without a mute
   control, such as many HDMI displays, cannot be muted.
+- **Some monitors keep their backlight on.** They still show black, but adapters, docks,
+  Intel Macs and some monitors don't let the Mac change their brightness.
 - **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
-  display immediately at any time without sleeping anything.
+  display immediately at any time without sleeping anything. Not while `--power-button`
+  is on.
 
 ## Undo (manual)
 
@@ -165,18 +214,21 @@ Best proof: close the lid and SSH in from your phone.
 sudo pmset -a disablesleep 0
 sudo pmset -a sleep 1
 launchctl bootout gui/$(id -u)/com.$(whoami).lidwatch
-rm ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lidwatch
+rm -f ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lidwatch
 ```
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `mac24x7` | The command Homebrew installs: `on`, `off` and `status` |
-| `install.sh` | One-shot setup: pmset changes + installs & starts the watcher |
-| `uninstall.sh` | Reverts everything to macOS defaults |
-| `lidwatch.swift` | Watcher: manages display blanking and optional lid-closed muting |
-| `build.sh` | Builds the watcher; `install.sh` runs it when needed |
+| `mac24x7` | The command: `on`, `off`, `status` and `dark` |
+| `app/Mac24x7App.swift` | The app: a window for the command's options |
+| `install.sh`, `uninstall.sh` | Set everything up, and revert it |
+| `sleep-settings.sh` | The `pmset` changes, only when needed |
+| `lidwatch.swift` | Watcher: display blanking and muting while the lid is closed |
+| `blackout.swift` | Watcher: turning everything black with the lid open |
+| `menubar.swift` | Watcher: the optional menu bar icon |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |
-| `tests/test-lidwatch.sh` | Verifies display and mute modes against a pretend Mac |
-| `tests/test-cli.sh` | Verifies `mac24x7` on, off and status with mocked macOS commands |
+| `build.sh`, `build-app.sh`, `package.sh` | Build the watcher, the app and the release files |
+| `tests/` | Tests against a pretend Mac and mocked macOS commands |
+| `docs/` | The website |
