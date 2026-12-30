@@ -124,8 +124,6 @@ final class Lights {
 /// Ignores the physical keyboard, mouse and trackpad. Clicks and keys sent by
 /// software, such as an agent or a remote desktop, still work.
 final class InputBlocker {
-    /// The power button, which `PowerButton` turns into a key no keyboard has.
-    static let powerKey = Int64(kVK_F20)
     static let shortcutKey = Int64(kVK_ANSI_B)
     private static let modifiers: CGEventFlags = [
         .maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn,
@@ -199,9 +197,14 @@ final class InputBlocker {
         }
         // Only events from hardware have no sender.
         guard event.getIntegerValueField(.eventSourceUnixProcessID) == 0 else { return true }
+        // Not in the list of types, but the power button is one of these.
+        if type.rawValue == NSEvent.EventType.systemDefined.rawValue {
+            if PowerButton.isPress(event) { onPress() }
+            return false
+        }
         switch type {
         case .keyDown:
-            if Self.isPress(event) { onPress() }
+            if Self.isShortcut(event) { onPress() }
             return false
         // Let go of anything that was held when it went dark. Otherwise macOS
         // would think Command is still down while an agent clicks.
@@ -217,50 +220,123 @@ final class InputBlocker {
         }
     }
 
-    private static func isPress(_ event: CGEvent) -> Bool {
-        guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return false }
-        let held = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
-        switch event.getIntegerValueField(.keyboardEventKeycode) {
-        case powerKey: return held.isEmpty
-        case shortcutKey: return held == [.maskCommand, .maskControl, .maskAlternate]
-        default: return false
-        }
+    private static func isShortcut(_ event: CGEvent) -> Bool {
+        event.getIntegerValueField(.keyboardEventAutorepeat) == 0
+            && event.getIntegerValueField(.keyboardEventKeycode) == shortcutKey
+            && event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
+                == [.maskCommand, .maskControl, .maskAlternate]
     }
 }
 
-/// Turns a tap of the power button (Touch ID) into the F20 key, which apps can
-/// use. Fingerprints still work, and so does holding the button to force the Mac
-/// off. macOS forgets this when it restarts.
-enum PowerButton {
-    private static let button: UInt64 = 0xC_0000_0030
-    private static let f20: UInt64 = 0x7_0000_006F
-    private static let property = "UserKeyMapping" as CFString
-    private static let source = "HIDKeyboardModifierMappingSrc"
-    private static let destination = "HIDKeyboardModifierMappingDst"
+/// A tap of the power button (Touch ID). It normally locks the screen, unless an app
+/// says it is waiting for a fingerprint, so this says so while it runs. Fingerprints,
+/// locking the screen another way and holding the button to force the Mac off all
+/// still work.
+final class PowerButton {
+    private typealias Call = @convention(c) () -> Int32
+    private static let library = "/System/Library/PrivateFrameworks/login.framework/login"
+    private static let keepUnlocked: Call? = Backlights.function("SACAssertScreenLockViaTouchIDBlocked", in: library)
+    private static let allowLock: Call? = Backlights.function("SACRemoveAssertScreenLockViaTouchIDBlocked", in: library)
 
-    static func take() {
-        change { keys in
-            // Leave the button alone if it was already remapped by something else.
-            keys.contains { $0[source] == button } ? keys : keys + [[source: button, destination: f20]]
+    private let onPress: () -> Void
+    private let queue = DispatchQueue(label: "power-button", qos: .utility)
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var counter: Timer?
+    private var renewal: Timer?
+
+    init(onPress: @escaping () -> Void) {
+        self.onPress = onPress
+    }
+
+    func take() {
+        renew()
+        // macOS forgets it after a minute, also when this program crashes.
+        renewal = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in renew() }
+    }
+
+    /// Also call this when the permission may have changed.
+    func renew() {
+        queue.async { _ = Self.keepUnlocked?() }
+        if listen() {
+            counter?.invalidate()
+            counter = nil
+        } else if counter == nil {
+            count()
         }
     }
 
-    static func giveBack() {
-        change { keys in keys.filter { $0 != [source: button, destination: f20] } }
+    func giveBack() {
+        renewal?.invalidate()
+        queue.sync { _ = Self.allowLock?() }
     }
 
-    private static func change(_ edit: ([[String: UInt64]]) -> [[String: UInt64]]) {
-        let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
-        // The built-in button is not part of the keyboard. It is a device of its own.
-        let kinds = [
-            (kHIDPage_Consumer, kHIDUsage_Csmr_ConsumerControl), (kHIDPage_GenericDesktop, kHIDUsage_GD_Keyboard),
-        ]
-        for device in IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] ?? []
-        where kinds.contains(where: { IOHIDServiceClientConformsTo(device, UInt32($0), UInt32($1)) != 0 }) {
-            let keys = IOHIDServiceClientCopyProperty(device, property) as? [[String: UInt64]] ?? []
-            let edited = edit(keys)
-            if edited != keys { IOHIDServiceClientSetProperty(device, property, edited as CFArray) }
+    static func isPress(_ event: CGEvent) -> Bool {
+        guard let event = NSEvent(cgEvent: event) else { return false }
+        return event.type == .systemDefined && event.subtype.rawValue == NX_SUBTYPE_MENU
+    }
+
+    /// Gets the button's own event, which needs the same permission as `InputBlocker`.
+    private func listen() -> Bool {
+        if let tap = tap {
+            if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+            if CGEvent.tapIsEnabled(tap: tap) { return true }
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            CFMachPortInvalidate(tap)
+            self.tap = nil
         }
+        guard AXIsProcessTrusted(),
+            let tap = CGEvent.tapCreate(
+                tap: .cghidEventTap, place: .tailAppendEventTap, options: .listenOnly,
+                eventsOfInterest: 1 << CGEventMask(NSEvent.EventType.systemDefined.rawValue),
+                callback: { _, _, event, context in
+                    if PowerButton.isPress(event) {
+                        Unmanaged<PowerButton>.fromOpaque(context!).takeUnretainedValue().onPress()
+                    }
+                    return Unmanaged.passUnretained(event)
+                },
+                userInfo: Unmanaged.passUnretained(self).toOpaque())
+        else { return false }
+        guard CGEvent.tapIsEnabled(tap: tap) else {
+            CFMachPortInvalidate(tap)
+            return false
+        }
+        self.tap = tap
+        source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        return true
+    }
+
+    /// Without the permission, watch how often the button of an Apple Silicon Mac
+    /// went down or up. The driver counts that.
+    private func count() {
+        guard let driver = Self.driver, var last = Self.changes(driver) else { return }
+        counter = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [unowned self] _ in
+            guard let changes = Self.changes(driver), changes != last else { return }
+            // Every second change is a release.
+            if changes / 2 > last / 2 { onPress() }
+            last = changes
+        }
+        counter?.tolerance = 0.05
+    }
+
+    private static let driver: io_registry_entry_t? = {
+        let buttons = IOServiceGetMatchingService(0, IOServiceMatching("AppleM68Buttons"))
+        guard buttons != 0 else { return nil }
+        defer { IOObjectRelease(buttons) }
+        var children: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(buttons, kIOServicePlane, &children) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(children) }
+        while case let child = IOIteratorNext(children), child != 0 {
+            if changes(child) != nil { return child }
+            IOObjectRelease(child)
+        }
+        return nil
+    }()
+
+    private static func changes(_ driver: io_registry_entry_t) -> Int? {
+        let state = IORegistryEntryCreateCFProperty(driver, "DebugState" as CFString, nil, 0)?.takeRetainedValue()
+        return (state as? [String: Any])?["EnqueueEventCount"] as? Int
     }
 }
 
@@ -308,7 +384,7 @@ enum Backlights {
         return done
     }
 
-    fileprivate static func function<T>(_ name: String, in library: String) -> T? {
+    static func function<T>(_ name: String, in library: String) -> T? {
         guard let handle = dlopen(library, RTLD_NOW), let symbol = dlsym(handle, name) else { return nil }
         return unsafeBitCast(symbol, to: T.self)
     }
@@ -476,6 +552,9 @@ final class BlackoutController {
     private var awake: IOPMAssertionID?
     private var lastPress = Date.distantPast
     private var lastWake = Date.distantPast
+    private lazy var button = PowerButton { [weak self] in
+        DispatchQueue.main.async { self?.press() }
+    }
     private var signals: [DispatchSourceSignal] = []
     private(set) var state = ""
 
@@ -489,14 +568,14 @@ final class BlackoutController {
     func run() {
         // After a crash, the lights may still be off.
         lightsQueue.async { self.lights.back() }
-        PowerButton.take()
-        registerKeys()
+        button.take()
+        registerShortcut()
         observe()
         on(SIGUSR1) { self.start() }
         on(SIGUSR2) { self.end() }
         on(SIGTERM) {
             self.end()
-            PowerButton.giveBack()
+            self.button.giveBack()
             self.lightsQueue.sync {}
             self.soundQueue.sync {}
             try? FileManager.default.removeItem(at: self.stateFile)
@@ -511,13 +590,19 @@ final class BlackoutController {
     }
 
     private func press() {
-        // The same press can arrive twice, as a key and as a shortcut.
+        // The same press can arrive twice, from macOS and from `InputBlocker`.
         guard Date().timeIntervalSince(lastPress) > 0.3 else { return }
         lastPress = Date()
         if blackout.isDark { return end() }
-        // Pressed to wake a sleeping display, not to turn it black.
-        guard CGDisplayIsAsleep(CGMainDisplayID()) == 0, Date().timeIntervalSince(lastWake) > 2 else { return }
+        // Pressed to wake a sleeping display or to unlock, not to turn it black.
+        guard CGDisplayIsAsleep(CGMainDisplayID()) == 0, !Self.isLocked, Date().timeIntervalSince(lastWake) > 2
+        else { return }
         start()
+    }
+
+    private static var isLocked: Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     func start() {
@@ -544,6 +629,7 @@ final class BlackoutController {
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { timer in
             guard InputBlocker.isAllowed else { return }
             timer.invalidate()
+            self.button.renew()
             self.writeState()
         }
     }
@@ -580,9 +666,9 @@ final class BlackoutController {
         signals.append(source)
     }
 
-    /// Shortcuts need no permission and see nothing else that is typed. While
+    /// A shortcut needs no permission and sees nothing else that is typed. While
     /// dark, `InputBlocker` gets the keys first.
-    private func registerKeys() {
+    private func registerShortcut() {
         var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(
             GetApplicationEventTarget(),
@@ -590,15 +676,12 @@ final class BlackoutController {
                 Unmanaged<BlackoutController>.fromOpaque(context!).takeUnretainedValue().press()
                 return noErr
             }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), nil)
-        let keys = [(InputBlocker.powerKey, 0), (InputBlocker.shortcutKey, controlKey | optionKey | cmdKey)]
-        for (number, (key, modifiers)) in keys.enumerated() {
-            var reference: EventHotKeyRef?
-            let status = RegisterEventHotKey(
-                UInt32(key), UInt32(modifiers), EventHotKeyID(signature: 0x3234_7837, id: UInt32(number)),
-                GetApplicationEventTarget(), 0, &reference)
-            if status != noErr {
-                FileHandle.standardError.write(Data("Shortcut \(number) is in use by another app\n".utf8))
-            }
+        var reference: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            UInt32(InputBlocker.shortcutKey), UInt32(controlKey | optionKey | cmdKey),
+            EventHotKeyID(signature: 0x3234_7837, id: 1), GetApplicationEventTarget(), 0, &reference)
+        if status != noErr {
+            FileHandle.standardError.write(Data("Control-Option-Command-B is in use by another app\n".utf8))
         }
     }
 
@@ -606,17 +689,20 @@ final class BlackoutController {
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
             self.lastWake = Date()
-            PowerButton.take()
+            self.button.renew()
             self.displaysChanged()
         }
-        // The keys above don't work on the lock screen or in another account, so
-        // never leave those black.
+        // The button and the shortcut don't work on the lock screen or in another
+        // account, so never leave those black.
         workspace.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in
             self.end()
         }
         let system = DistributedNotificationCenter.default()
         system.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { _ in
             self.end()
+        }
+        system.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { _ in
+            self.lastWake = Date()
         }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main

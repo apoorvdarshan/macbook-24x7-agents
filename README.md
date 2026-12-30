@@ -112,7 +112,8 @@ You can't get stuck. Any of these also brings everything back:
 - `mac24x7 dark off`, for example over SSH from your phone (`mac24x7 dark` turns it black)
 - restarting; holding the power button still forces the Mac off
 
-While this is on, a tap no longer locks the screen. Touch ID works as before.
+While this is on, a tap no longer locks the screen; **Lock Screen** in the Apple menu
+still does. Touch ID works as before, but rest your finger on it instead of pressing it.
 
 `--ignore-input` also ignores the keyboard, mouse and trackpad while it is black. Clicks
 and typing from agents still get through. macOS has to allow this once, in System
@@ -166,12 +167,19 @@ restoration fails. The original state survives mute failures and watcher restart
 
 ### 4. Turn everything black with the lid open
 
-With `--power-button`, the watcher asks macOS to treat the power button as the F20 key,
-which it can listen for without a permission ([`blackout.swift`](blackout.swift)). macOS
-forgets that when it restarts, and the watcher undoes it when it stops. To go dark it
-sets every display to show black, turns the built-in brightness and the keyboard light
-to zero, and on Apple Silicon asks external monitors to dim their backlight (DDC/CI). It
-saves the original levels first, so they come back even after a crash.
+With `--power-button`, the watcher looks out for a tap of the power button
+([`blackout.swift`](blackout.swift)). With the permission for `--ignore-input` it gets
+the button's own event. Without it, it checks the counter that the button's driver keeps
+on Apple Silicon. An Intel Mac, or the Touch ID button of a Magic Keyboard, needs the
+permission, and neither has been tested; the keyboard shortcut works everywhere.
+
+A tap normally locks the screen, except while an app waits for a fingerprint, so the
+watcher tells macOS it is doing that. macOS forgets this a minute after the watcher stops.
+
+To go dark, it sets every display to show black, turns the built-in brightness and the
+keyboard light to zero, and on Apple Silicon asks external monitors to dim their
+backlight (DDC/CI). It saves the original levels first, so they come back even after a
+crash.
 
 ## Verify it's working
 

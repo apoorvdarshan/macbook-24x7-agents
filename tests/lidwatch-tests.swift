@@ -1,7 +1,6 @@
 // Runs the watcher against a pretend Mac, one check at a time.
 
-import CoreGraphics
-import Foundation
+import AppKit
 
 enum Outcome {
     case ok
@@ -421,13 +420,22 @@ enum Tests {
         test.expect("Shift up passes", passes(key(56, .maskCommand), as: .flagsChanged), true)
         test.expect("Command up passes", passes(key(55), as: .flagsChanged), true)
 
-        test.expect("power button passes", passes(key(InputBlocker.powerKey)), false)
+        func system(_ subtype: Int16) -> CGEvent {
+            let event = NSEvent.otherEvent(
+                with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                subtype: subtype, data1: 0, data2: 0)!.cgEvent!
+            event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            return event
+        }
+        test.expect("power button passes", passes(system(16)), false)
         test.expect("power button presses", presses, 1)
+        test.expect("volume keys pass", passes(system(8)), false)
+        test.expect("volume key presses", presses, 1)
         test.expect("shortcut passes", passes(key(InputBlocker.shortcutKey, shortcut)), false)
         test.expect("shortcut presses", presses, 2)
         _ = passes(key(InputBlocker.shortcutKey))
         _ = passes(key(InputBlocker.shortcutKey, [.maskCommand]))
-        let repeated = key(InputBlocker.powerKey)
+        let repeated = key(InputBlocker.shortcutKey, shortcut)
         repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
         _ = passes(repeated)
         test.expect("other keys and repeats", presses, 2)
