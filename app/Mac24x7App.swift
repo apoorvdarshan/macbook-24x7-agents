@@ -59,8 +59,6 @@ enum Links {
 final class Model: ObservableObject {
     @Published private(set) var settings = Settings()
     @Published private(set) var isBusy = false
-    /// From the watcher's state file: whether macOS has yet to allow ignoring input.
-    @Published private(set) var needsPermission = false
     @Published private(set) var newVersion: String?
     @Published var problem: String?
 
@@ -74,7 +72,7 @@ final class Model: ObservableObject {
         refresh()
         // After an update, or when set up with Homebrew or from a clone, switch
         // to the watcher in this app and keep the options.
-        if let arguments = installed(), settings.isOn, !isCurrent(arguments) { apply(settings) }
+        if let arguments = installed(), !isCurrent(arguments) { apply(settings) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
@@ -87,17 +85,6 @@ final class Model: ObservableObject {
         if new != settings { apply(new) }
     }
 
-    func goDark() {
-        isBusy = true
-        DispatchQueue.global().async { [command] in
-            let result = command.run(["dark"])
-            DispatchQueue.main.async {
-                self.isBusy = false
-                if result.status != 0 { self.problem = result.output }
-            }
-        }
-    }
-
     // MARK: State
 
     private func refresh() {
@@ -106,14 +93,8 @@ final class Model: ObservableObject {
             let current = Settings(watcher: arguments)
             if current != settings { settings = current }
         } else if settings.isOn {
-            settings.lid = false
-            settings.button = false
+            settings.isOn = false
         }
-        let state = (try? String(
-            contentsOf: library.appendingPathComponent("Application Support/macbook-24x7-agents/button-state"),
-            encoding: .utf8)) ?? ""
-        let needed = state.contains("needs-permission")
-        if needed != needsPermission { needsPermission = needed }
     }
 
     private var plist: [String: Any]? {
@@ -165,20 +146,10 @@ struct ContentView: View {
             header
             Form {
                 Section {
-                    toggle("Keep running with the lid closed", \.lid, "The screen turns off. Your agents don't.")
-                    if model.settings.lid {
+                    toggle("Keep running with the lid closed", \.isOn, "The screen turns off. Your agents don't.")
+                    if model.settings.isOn {
                         toggle("Turn displays off again", \.keepDisplaysOff, "If a call, the charger or an app wakes one.")
                         toggle("Mute while closed", \.mute, "Your sound comes back when you open the lid.")
-                    }
-                }
-                Section {
-                    toggle(
-                        "Black out with the power button", \.button,
-                        "One tap turns the screens and keyboard light off and mutes the sound. Tap again to come back.")
-                    if model.settings.button {
-                        toggle("Ignore typing and clicks", \.ignoreInput, "While it is black. Agents can still type and click.")
-                        if model.settings.ignoreInput, model.needsPermission { permission }
-                        test
                     }
                 }
                 Section {
@@ -219,34 +190,8 @@ struct ContentView: View {
     }
 
     private var status: String {
-        switch (model.settings.lid, model.settings.button) {
-        case (true, _): return "On. This Mac stays awake, even with the lid closed."
-        case (false, true): return "On. Closing the lid still sleeps this Mac."
-        default: return "Off. This Mac sleeps as usual."
-        }
-    }
-
-    private var permission: some View {
-        LabeledContent {
-            Button("Open Settings") { NSWorkspace.shared.open(Settings.permissionPage) }
-        } label: {
-            Label("macOS has to allow this", systemImage: "exclamationmark.triangle.fill")
-                .symbolRenderingMode(.multicolor)
-            if #available(macOS 27.3, *) {
-                Text("Click +, choose Mac24x7Helper and allow it to control the entire Mac.")
-            } else {
-                Text("Turn on Mac24x7Helper in the list.")
-            }
-        }
-    }
-
-    private var test: some View {
-        LabeledContent {
-            Button("Go Dark") { model.goDark() }
-        } label: {
-            Text("Try it")
-            Text("The power button, ⌃⌥⌘B, or closing and opening the lid brings everything back.")
-        }
+        model.settings.isOn
+            ? "On. This Mac stays awake, even with the lid closed." : "Off. This Mac sleeps as usual."
     }
 
     private func toggle(

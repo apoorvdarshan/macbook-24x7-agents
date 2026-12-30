@@ -1,6 +1,6 @@
 // Runs the watcher against a pretend Mac, one check at a time.
 
-import AppKit
+import Foundation
 
 enum Outcome {
     case ok
@@ -22,8 +22,6 @@ struct Step {
     var canSave = true
     /// A call or an app turns the display on first, without any input.
     var displayWakes = false
-    /// Everything is black, with the power button.
-    var dark = false
 }
 
 let closed = Step(lid: true)
@@ -44,8 +42,6 @@ final class Scenario {
     /// nil when macOS doesn't say.
     var displayIsOn: Bool? = true
     var displayStaysOn = false
-    /// How often the watcher reported that the lid opened.
-    var opened = 0
     /// Mute changes, as "check action". Cleared for each session.
     var changes: [String] = []
     /// After each check: "muted saved", where saved is the file or "-".
@@ -65,9 +61,7 @@ final class Scenario {
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     /// A new watcher each time, like a restart.
-    func run(
-        lid: Bool = true, keepDisplaysOff: Bool = false, mute: Bool = true, button: Bool = false, _ steps: [Step]
-    ) {
+    func run(keepDisplaysOff: Bool = false, mute: Bool = true, _ steps: [Step]) {
         blanks = 0
         changes = []
         states = []
@@ -94,19 +88,13 @@ final class Scenario {
                 return outcome == .ok
             })
         let watcher = Watcher(
-            mac: mac,
-            options: Watcher.Options(
-                blankWhenClosed: lid, keepDisplaysOff: keepDisplaysOff, muteWhenClosed: mute, muteWhenDark: button),
-            muteStateFile: file)
-        opened = 0
-        watcher.lidOpened = { self.opened += 1 }
+            mac: mac, keepDisplaysOff: keepDisplaysOff, muteWhenClosed: mute, muteStateFile: file)
         for next in steps {
             number += 1
             step = next
             lidReads = 0
             if let external = step.externalMute { muted = external }
             if step.displayWakes { displayIsOn = true }
-            watcher.isDark = step.dark
             let folder = file.deletingLastPathComponent().path
             try! FileManager.default.setAttributes(
                 [.posixPermissions: step.canSave ? 0o700 : 0o500], ofItemAtPath: folder)
@@ -133,10 +121,6 @@ enum Tests {
         display()
         audio()
         restarts()
-        darkAndLid()
-        blackout()
-        lights()
-        input()
         guard failures == 0 else { exit(1) }
         print("watcher tests: OK (\(scenarios) scenarios)")
     }
@@ -273,171 +257,5 @@ enum Tests {
         off.run(keepDisplaysOff: true, mute: false, [open, step(closed) { $0.externalMute = false }, closed, open])
         off.expect("changes", off.changes, [])
         off.expect("states", off.states, ["true false", "false false", "false false", "false false"])
-    }
-
-    static func darkAndLid() {
-        let dark = step(open) { $0.dark = true }
-        let darkClosed = step(closed) { $0.dark = true }
-
-        // Whichever of the two ends last must bring the original sound back.
-        for mute in [false, true] {
-            let nested = Scenario("lid closed while dark, mute \(mute)", muted: false)
-            nested.run(mute: mute, button: true, [open, dark, darkClosed, dark, open, open])
-            nested.expect(
-                "states", nested.states,
-                ["false -", "true false", "true false", "true false", "false -", "false -"])
-            nested.expect("lid openings", nested.opened, 1)
-
-            let crossed = Scenario("light again while closed, mute \(mute)", muted: false)
-            crossed.run(mute: mute, button: true, [dark, darkClosed, closed, open])
-            crossed.expect(
-                "states", crossed.states,
-                ["true false", "true false", mute ? "true false" : "false -", "false -"])
-        }
-
-        let unmuted = Scenario("unmuted while dark", muted: false)
-        unmuted.run(mute: false, button: true, [dark, step(dark) { $0.externalMute = false }, open])
-        unmuted.expect("changes", unmuted.changes, ["1 mute", "2 mute", "3 unmute"])
-
-        // With only the power button, closing the lid is left to macOS.
-        let buttonOnly = Scenario("power button without the lid", muted: false)
-        buttonOnly.run(lid: false, mute: false, button: true, [closed, closed, open, dark, Step(lid: nil)])
-        buttonOnly.expect("blanks", buttonOnly.blanks, 0)
-        buttonOnly.expect("lid openings", buttonOnly.opened, 1)
-        buttonOnly.expect("states", buttonOnly.states, ["false -", "false -", "false -", "true false", "false -"])
-    }
-
-    static func blackout() {
-        var log: [String] = []
-        let blackout = Blackout(
-            controls: Blackout.Controls(
-                blockInput: { log.append("block") },
-                allowInput: { log.append("allow") },
-                paintBlack: { log.append("black") },
-                unpaint: { log.append("picture") },
-                lightsOff: { log.append($0 ? "all lights off" : "lights off") },
-                lightsBack: { log.append("lights on") },
-                setMuted: { log.append($0 ? "mute" : "unmute") },
-                keepAwake: { log.append($0 ? "awake" : "may sleep") }))
-        let start = ["block", "black", "awake", "mute", "all lights off"]
-        let end = ["allow", "picture", "lights on", "unmute", "may sleep"]
-        let test = Scenario("blackout", muted: false)
-        func expect(_ what: String, _ expected: [String], dark: Bool, _ action: () -> Void) {
-            log = []
-            action()
-            test.expect(what, log, expected)
-            test.expect("\(what): dark", blackout.isDark, dark)
-        }
-
-        expect("end when not dark", [], dark: false) { blackout.end() }
-        expect("refresh when not dark", [], dark: false) { blackout.refresh() }
-        expect("start", start, dark: true) { blackout.start() }
-        expect("start again", [], dark: true) { blackout.start() }
-        expect("refresh", ["block", "black", "lights off"], dark: true) { blackout.refresh() }
-        expect("new display", ["block", "black", "all lights off"], dark: true) {
-            blackout.refresh(displaysChanged: true)
-        }
-        expect("end", end, dark: false) { blackout.end() }
-        expect("start after end", start, dark: true) { blackout.start() }
-    }
-
-    static func lights() {
-        let test = Scenario("lights", muted: false)
-        let file = test.folder.appendingPathComponent("lights/levels")
-        var levels = ["screen": 0.8, "keyboard": 0, "monitor a": 70]
-        var connected: Set = ["screen", "keyboard", "monitor a"]
-        func make() -> Lights {
-            Lights(
-                read: { all in levels.filter { connected.contains($0.key) && (all || !$0.key.hasPrefix("monitor")) } },
-                set: { new in
-                    let reached = connected.intersection(new.keys)
-                    for name in reached { levels[name] = new[name] }
-                    return reached
-                }, file: file)
-        }
-        func expect(_ what: String, _ expected: Lights.Levels, saved: Bool) {
-            test.expect(what, levels, expected)
-            test.expect("\(what): saved", FileManager.default.fileExists(atPath: file.path), saved)
-        }
-        let original = levels
-
-        make().off()
-        expect("off", ["screen": 0, "keyboard": 0, "monitor a": 0], saved: true)
-        // Automatic brightness turns the screen up again.
-        levels["screen"] = 0.2
-        make().off(monitorsToo: false)
-        expect("off again", ["screen": 0, "keyboard": 0, "monitor a": 0], saved: true)
-        // A new instance each time, like after a crash.
-        make().back()
-        expect("back", original, saved: false)
-        make().back()
-        expect("back again", original, saved: false)
-
-        make().off()
-        connected.remove("monitor a")
-        make().back()
-        expect("monitor unplugged while dark", ["screen": 0.8, "keyboard": 0, "monitor a": 0], saved: true)
-        make().off()
-        connected.insert("monitor a")
-        make().back()
-        expect("monitor back", original, saved: false)
-
-        // Nothing may be turned off unless its level is safely on disk.
-        try! FileManager.default.setAttributes(
-            [.posixPermissions: 0o500], ofItemAtPath: file.deletingLastPathComponent().path)
-        make().off()
-        expect("levels cannot be saved", original, saved: false)
-        try! FileManager.default.setAttributes(
-            [.posixPermissions: 0o700], ofItemAtPath: file.deletingLastPathComponent().path)
-    }
-
-    static func input() {
-        let test = Scenario("input", muted: false)
-        var presses = 0
-        let blocker = InputBlocker { presses += 1 }
-        func key(_ code: Int64, down: Bool = true, _ flags: CGEventFlags = [], from sender: Int64 = 0) -> CGEvent {
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)!
-            event.flags = flags
-            event.setIntegerValueField(.eventSourceUnixProcessID, value: sender)
-            return event
-        }
-        func passes(_ event: CGEvent, as type: CGEventType? = nil) -> Bool { blocker.passes(type ?? event.type, event) }
-        let shortcut: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
-
-        test.expect("typing passes", passes(key(0)), false)
-        test.expect("letting go passes", passes(key(0, down: false)), true)
-        test.expect("typing by an agent passes", passes(key(0, from: 4242)), true)
-        for type in [CGEventType.mouseMoved, .leftMouseDown, .scrollWheel, .leftMouseDragged] {
-            test.expect("mouse \(type.rawValue) passes", passes(key(0), as: type), false)
-            test.expect("mouse \(type.rawValue) by an agent passes", passes(key(0, from: 4242), as: type), true)
-        }
-        test.expect("mouse up passes", passes(key(0), as: .leftMouseUp), true)
-        test.expect("presses while typing", presses, 0)
-
-        // Keys held when it went dark must be let go, but not pressed again.
-        test.expect("Command down passes", passes(key(55, .maskCommand), as: .flagsChanged), false)
-        test.expect("Command and Shift down passes", passes(key(56, [.maskCommand, .maskShift]), as: .flagsChanged), false)
-        test.expect("Shift up passes", passes(key(56, .maskCommand), as: .flagsChanged), true)
-        test.expect("Command up passes", passes(key(55), as: .flagsChanged), true)
-
-        func system(_ subtype: Int16) -> CGEvent {
-            let event = NSEvent.otherEvent(
-                with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                subtype: subtype, data1: 0, data2: 0)!.cgEvent!
-            event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
-            return event
-        }
-        test.expect("power button passes", passes(system(16)), false)
-        test.expect("power button presses", presses, 1)
-        test.expect("volume keys pass", passes(system(8)), false)
-        test.expect("volume key presses", presses, 1)
-        test.expect("shortcut passes", passes(key(InputBlocker.shortcutKey, shortcut)), false)
-        test.expect("shortcut presses", presses, 2)
-        _ = passes(key(InputBlocker.shortcutKey))
-        _ = passes(key(InputBlocker.shortcutKey, [.maskCommand]))
-        let repeated = key(InputBlocker.shortcutKey, shortcut)
-        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
-        _ = passes(repeated)
-        test.expect("other keys and repeats", presses, 2)
     }
 }

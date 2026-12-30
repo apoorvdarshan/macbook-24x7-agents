@@ -1,6 +1,6 @@
 #!/bin/sh
-# One command for the scripts in this folder: on, off, status and dark.
-VERSION="1.2.0"
+# One command for the scripts in this folder: on, off and status.
+VERSION="1.3.0"
 
 # Homebrew links to this file from its own folder.
 SELF=$0
@@ -21,26 +21,20 @@ fi
 
 LABEL="com.$(whoami).lidwatch"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-BUTTON_STATE="$HOME/Library/Application Support/macbook-24x7-agents/button-state"
 
 usage() {
     cat <<'EOS'
-Keep a MacBook running for AI agents, with everything dark.
+Keep a MacBook running AI agents with the lid closed and the display off.
 
 Usage:
   mac24x7 on [options]   Stay awake; turn the display off when the lid closes
   mac24x7 off            Go back to normal and remove the watcher
-  mac24x7 dark           Turn everything black now, with the lid open
-  mac24x7 dark off       Bring everything back
   mac24x7 status         Show whether it is on (exits 0 if it is, 1 if not)
   mac24x7 --version      Show the version
 
 Options for "on" (run it again without one to turn that option off):
   --keep-displays-off    Turn displays off again if anything wakes them
   --mute-when-closed     Mute audio while closed; restore it when the lid opens
-  --power-button         Tap the power button to turn everything black and back
-  --only-power-button    The same, but closing the lid sleeps the Mac as usual
-  --ignore-input         Ignore typing and clicks while black (needs a permission)
   --menu-bar             Show an icon in the menu bar
 EOS
 }
@@ -70,19 +64,7 @@ outdated() {
     fi
 }
 
-permission_steps() {
-    if [ -n "${WATCHER:-}" ]; then name="Mac24x7Helper"; else name="lidwatch"; fi
-    # macOS 27.3 renamed the page and lists only what you add.
-    if [ "$(sw_vers -productVersion | awk -F . '{ print ($1 * 100 + $2 >= 2703) }')" = 1 ]; then
-        echo "Add $name in System Settings > Privacy & Security > System & App Protection Override"
-    else
-        echo "Allow $name in System Settings > Privacy & Security > Accessibility"
-    fi
-}
-
 status() {
-    lid=1
-    if has "--lid=false"; then lid=0; fi
     awake=$(pmset -g | awk '$1 == "SleepDisabled" { print $2 }')
     result=0
 
@@ -90,30 +72,16 @@ status() {
         echo "Sleep:    disabled (stays awake with the lid closed)"
     else
         echo "Sleep:    normal (closing the lid sleeps this Mac)"
-        if [ "$lid" = 1 ]; then result=1; fi
+        result=1
     fi
 
     if running; then
         options=""
         if has "--mode=continuous"; then options="$options --keep-displays-off"; fi
         if has "--mute-when-closed=true"; then options="$options --mute-when-closed"; fi
-        if has "--power-button=true"; then
-            if [ "$lid" = 1 ]; then options="$options --power-button"; else options="$options --only-power-button"; fi
-        fi
-        if has "--ignore-input=true"; then options="$options --ignore-input"; fi
         if has "--menu-bar=true"; then options="$options --menu-bar"; fi
         echo "Watcher:  running"
         echo "Options: ${options:- none}"
-        if has "--power-button=true"; then
-            case "$(cat "$BUTTON_STATE" 2>/dev/null)" in
-                ready*) echo "Button:   ready (tap the power button, or press Control-Option-Command-B)" ;;
-                dark*) echo "Button:   everything is black" ;;
-                *) echo "Button:   starting" ;;
-            esac
-            case "$(cat "$BUTTON_STATE" 2>/dev/null)" in
-                *needs-permission) echo "Input:    not ignored yet. $(permission_steps)" ;;
-            esac
-        fi
         if outdated; then
             echo "Update:   run \"mac24x7 on$options\" to switch to this version's watcher"
         fi
@@ -122,21 +90,6 @@ status() {
         result=1
     fi
     return "$result"
-}
-
-# dark SIGNAL STATE: ask the watcher, then check that it happened.
-dark() {
-    if ! running || ! has "--power-button=true"; then
-        echo "Turn this on first: mac24x7 on --power-button" >&2
-        exit 1
-    fi
-    launchctl kill "$1" "gui/$(id -u)/$LABEL"
-    for _ in 1 2 3 4 5; do
-        sleep 1
-        case "$(cat "$BUTTON_STATE" 2>/dev/null)" in "$2"*) exit 0 ;; esac
-    done
-    echo "The watcher did not respond." >&2
-    exit 1
 }
 
 case "${1:-}" in
@@ -152,13 +105,6 @@ case "${1:-}" in
         ;;
     status)
         status
-        ;;
-    dark)
-        case "${2:-}" in
-            "") dark SIGUSR1 dark ;;
-            off) dark SIGUSR2 ready ;;
-            *) usage >&2; exit 64 ;;
-        esac
         ;;
     -v|--version|version)
         echo "mac24x7 $VERSION"

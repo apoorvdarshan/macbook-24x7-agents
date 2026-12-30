@@ -23,8 +23,7 @@ Keep a MacBook running AI agents (Claude Code, Codex, etc.) around the clock —
   inside the closed lid** — wasted power and heat — because the display normally only
   turns off as part of full sleep.
 
-**Mac24x7** fixes all three, as an app or a command, and everything is reversible. It can
-also turn the screens black with the lid open.
+**Mac24x7** fixes all three, as an app or a command, and everything is reversible.
 
 ## Install
 
@@ -44,8 +43,7 @@ brew install --cask apoorvdarshan/tap/mac24x7
   </picture>
 </p>
 
-Turn on the lid, the power button, or both. More at
-[mac24x7.apoorvdarshan.com](https://mac24x7.apoorvdarshan.com/).
+More at [mac24x7.apoorvdarshan.com](https://mac24x7.apoorvdarshan.com/).
 
 ### Only the command
 
@@ -79,10 +77,7 @@ command to switch to the new one with your current options.
 |---|---|
 | `--keep-displays-off` | Turns displays off again within about 2 seconds if input, a call, the charger or an app wakes one while the lid is closed |
 | `--mute-when-closed` | Mutes while the lid is closed, then restores your sound |
-| `--power-button` | Tap the power button to turn everything black, and again to come back |
-| `--only-power-button` | The same, but closing the lid sleeps the Mac as usual |
-| `--ignore-input` | Ignores typing and clicks while it is black (needs a permission) |
-| `--menu-bar` | Shows an icon in the menu bar |
+| `--menu-bar` | Shows an icon in the menu bar, to turn these on and off |
 
 Combine them as you like. Run `mac24x7 on` again without an option to turn it off.
 
@@ -97,29 +92,6 @@ cd macbook-24x7-agents
 
 This builds the watcher on your Mac, which needs Apple's command line tools
 (`xcode-select --install`). `./build-app.sh` builds the app.
-
-## Everything black, with the lid open
-
-With `--power-button`, one tap turns the screens and the keyboard light off and mutes
-the sound. Agents keep working: the displays are still on, so screenshots and remote
-desktops show the real picture. Another tap brings your brightness, keyboard light and
-sound back as they were.
-
-You can't get stuck. Any of these also brings everything back:
-
-- <kbd>Control</kbd> <kbd>Option</kbd> <kbd>Command</kbd> <kbd>B</kbd>
-- closing the lid and opening it again
-- `mac24x7 dark off`, for example over SSH from your phone (`mac24x7 dark` turns it black)
-- restarting; holding the power button still forces the Mac off
-
-While this is on, a tap no longer locks the screen; **Lock Screen** in the Apple menu
-still does. Touch ID works as before, but rest your finger on it instead of pressing it.
-
-`--ignore-input` also ignores the keyboard, mouse and trackpad while it is black. Clicks
-and typing from agents still get through. macOS has to allow this once, in System
-Settings > Privacy & Security. Up to macOS 27.2, turn it on under **Accessibility**.
-Since macOS 27.3, open **System & App Protection Override**, click **+** and choose
-Mac24x7Helper (or `lidwatch` if you use only the command). Nothing else here needs it.
 
 ## What it does (manual steps, if you'd rather run them yourself)
 
@@ -165,22 +137,6 @@ display modes; `--keep-displays-off` is not required for repeated muting.
 When the lid opens, the watcher restores the remembered mute state, retrying if
 restoration fails. The original state survives mute failures and watcher restarts.
 
-### 4. Turn everything black with the lid open
-
-With `--power-button`, the watcher looks out for a tap of the power button
-([`blackout.swift`](blackout.swift)). With the permission for `--ignore-input` it gets
-the button's own event. Without it, it checks the counter that the button's driver keeps
-on Apple Silicon. An Intel Mac, or the Touch ID button of a Magic Keyboard, needs the
-permission, and neither has been tested; the keyboard shortcut works everywhere.
-
-A tap normally locks the screen, except while an app waits for a fingerprint, so the
-watcher tells macOS it is doing that. macOS forgets this a minute after the watcher stops.
-
-To go dark, it sets every display to show black, turns the built-in brightness and the
-keyboard light to zero, and on Apple Silicon asks external monitors to dim their
-backlight (DDC/CI). It saves the original levels first, so they come back even after a
-crash.
-
 ## Verify it's working
 
 `mac24x7 status` checks the sleep setting and the watcher. To look yourself:
@@ -210,11 +166,8 @@ Best proof: close the lid and SSH in from your phone.
 - **Re-muting is not instant.** If something unmutes the Mac while the lid is closed,
   sound can get through until the next ~2-second check. Outputs without a mute
   control, such as many HDMI displays, cannot be muted.
-- **Some monitors keep their backlight on.** They still show black, but adapters, docks,
-  Intel Macs and some monitors don't let the Mac change their brightness.
 - **Instant screen-off shortcut:** `Ctrl + Shift + Power (Touch ID key)` blanks the
-  display immediately at any time without sleeping anything. Not while `--power-button`
-  is on.
+  display immediately at any time without sleeping anything.
 
 ## Undo (manual)
 
@@ -229,12 +182,11 @@ rm -f ~/Library/LaunchAgents/com.$(whoami).lidwatch.plist ~/bin/lidwatch
 
 | File | Purpose |
 |---|---|
-| `mac24x7` | The command: `on`, `off`, `status` and `dark` |
+| `mac24x7` | The command: `on`, `off` and `status` |
 | `app/Mac24x7App.swift` | The app: a window for the command's options |
 | `install.sh`, `uninstall.sh` | Set everything up, and revert it |
 | `sleep-settings.sh` | The `pmset` changes, only when needed |
 | `lidwatch.swift` | Watcher: display blanking and muting while the lid is closed |
-| `blackout.swift` | Watcher: turning everything black with the lid open |
 | `menubar.swift` | Watcher: the optional menu bar icon |
 | `settings.swift` | The options, shared by the app and the menu bar icon |
 | `lidwatch.plist.template` | LaunchAgent that runs the watcher at login |

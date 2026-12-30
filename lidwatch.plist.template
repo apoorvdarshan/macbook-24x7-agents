@@ -7,11 +7,8 @@
     <key>ProgramArguments</key>
     <array>
         <string>__WATCHER__</string>
-        <string>--lid=__LID__</string>
         <string>--mode=__MODE__</string>
         <string>--mute-when-closed=__MUTE_WHEN_CLOSED__</string>
-        <string>--power-button=__POWER_BUTTON__</string>
-        <string>--ignore-input=__IGNORE_INPUT__</string>
         <string>--menu-bar=__MENU_BAR__</string>
     </array>
     <key>EnvironmentVariables</key>

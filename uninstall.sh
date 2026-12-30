@@ -25,7 +25,7 @@ if [ -f "$AUDIO_STATE_FILE" ]; then
     esac
     rm -f "$AUDIO_STATE_FILE"
 fi
-rm -f "$AUDIO_STATE_DIR/button-state"
+rm -f "$AUDIO_STATE_DIR/button-state" "$AUDIO_STATE_DIR/lights" # from version 1.2.0
 rmdir "$AUDIO_STATE_DIR" 2>/dev/null || true
 
 echo "==> Done. Lid close sleeps the Mac again."

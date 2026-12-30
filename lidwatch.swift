@@ -1,7 +1,7 @@
-// Turns the display off the moment the lid closes. Needed because with system
-// sleep disabled (pmset disablesleep 1), macOS no longer blanks the screen on
-// lid close by itself. Can also make the power button turn everything black:
-// see blackout.swift, and menubar.swift for the optional menu bar icon.
+// Turns the display off the moment the lid closes.
+// Needed because with system sleep disabled (pmset disablesleep 1),
+// macOS no longer blanks the screen on lid close by itself.
+// The optional menu bar icon is in menubar.swift.
 
 import AppKit
 import CoreAudio
@@ -25,30 +25,18 @@ struct Mac {
 }
 
 final class Watcher {
-    /// What to do about the lid and the sound.
-    struct Options {
-        var blankWhenClosed = true
-        var keepDisplaysOff = false
-        var muteWhenClosed = false
-        /// Set when the power button can turn everything black.
-        var muteWhenDark = false
-    }
-
-    /// Everything is black with the lid open. Muting for this and for a closed
-    /// lid shares one saved state, so neither can restore the other's mute.
-    var isDark = false
-    var lidOpened: () -> Void = {}
-
     private let mac: Mac
-    private let options: Options
+    private let keepDisplaysOff: Bool
+    private let muteWhenClosed: Bool
     private let muteStateFile: URL
     private var wasClosed = false
     /// Blanks since the displays were last seen off.
     private var blanks = 0
 
-    init(mac: Mac, options: Options, muteStateFile: URL) {
+    init(mac: Mac, keepDisplaysOff: Bool, muteWhenClosed: Bool, muteStateFile: URL) {
         self.mac = mac
-        self.options = options
+        self.keepDisplaysOff = keepDisplaysOff
+        self.muteWhenClosed = muteWhenClosed
         self.muteStateFile = muteStateFile
     }
 
@@ -56,10 +44,10 @@ final class Watcher {
     /// changes that failed and notices a display that came back on.
     func check() {
         var closed = mac.lidIsClosed()
-        updateSound(closed: closed)
-        if closed == true, options.blankWhenClosed {
+        if closed == true {
+            if muteWhenClosed { mute() }
             if !wasClosed { blanks = 0 }
-            if !wasClosed || (options.keepDisplaysOff && shouldBlankAgain()) {
+            if !wasClosed || (keepDisplaysOff && shouldBlankAgain()) {
                 // Muting can be slow on a busy Mac, so the lid may have opened
                 // since. Reading it again also lets a quick re-close blank again.
                 closed = mac.lidIsClosed()
@@ -68,17 +56,10 @@ final class Watcher {
                     blanks += 1
                 }
             }
-        }
-        if wasClosed, closed == false { lidOpened() }
-        wasClosed = closed == true
-    }
-
-    private func updateSound(closed: Bool?) {
-        if isDark || (options.muteWhenClosed && closed == true) {
-            mute()
-        } else if options.muteWhenClosed ? closed == false : options.muteWhenDark {
+        } else if closed == false, muteWhenClosed {
             restoreAudio()
         }
+        wasClosed = closed == true
     }
 
     /// Calls, a charger being plugged in and apps can turn a display on without
@@ -220,28 +201,24 @@ enum Lidwatch {
     private static var watcher: Watcher?
 
     static func main() {
-        var options = Watcher.Options()
-        var ignoresInput = false
+        var keepDisplaysOff = false
+        var muteWhenClosed = false
         var showsMenuBar = false
         for argument in CommandLine.arguments.dropFirst() {
             switch argument {
-            case "--mode=transition": options.keepDisplaysOff = false
-            case "--mode=continuous": options.keepDisplaysOff = true
-            case "--mute-when-closed=true": options.muteWhenClosed = true
-            case "--mute-when-closed=false": options.muteWhenClosed = false
-            case "--lid=true": options.blankWhenClosed = true
-            case "--lid=false": options.blankWhenClosed = false
-            case "--power-button=true": options.muteWhenDark = true
-            case "--power-button=false": options.muteWhenDark = false
-            case "--ignore-input=true": ignoresInput = true
-            case "--ignore-input=false": ignoresInput = false
+            case "--mode=transition": keepDisplaysOff = false
+            case "--mode=continuous": keepDisplaysOff = true
+            case "--mute-when-closed=true": muteWhenClosed = true
+            case "--mute-when-closed=false": muteWhenClosed = false
             case "--menu-bar=true": showsMenuBar = true
             case "--menu-bar=false": showsMenuBar = false
+            // An update replaces this program in Mac24x7.app before the options of
+            // version 1.2.0 are gone.
+            case _ where ["--lid=", "--power-button=", "--ignore-input="].contains(where: argument.hasPrefix): break
             default:
                 let usage = """
                     Usage: lidwatch [--mode=transition|--mode=continuous] [--mute-when-closed=true|false]
-                                    [--lid=true|false] [--power-button=true|false]
-                                    [--ignore-input=true|false] [--menu-bar=true|false]
+                                    [--menu-bar=true|false]
 
                     """
                 FileHandle.standardError.write(Data(usage.utf8))
@@ -250,24 +227,12 @@ enum Lidwatch {
         }
 
         let powerManager = IOServiceGetMatchingService(0, IOServiceMatching("IOPMrootDomain"))
-        let folder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/macbook-24x7-agents")
-        let watcher = Watcher(
-            mac: .current(powerManager: powerManager), options: options,
-            muteStateFile: folder.appendingPathComponent("audio-mute-state"))
-        self.watcher = watcher
-
-        var controller: BlackoutController?
-        if options.muteWhenDark {
-            let blackout = BlackoutController(folder: folder, ignoresInput: ignoresInput, soundQueue: queue) { muted in
-                watcher.isDark = muted
-                watcher.check()
-            }
-            watcher.lidOpened = { DispatchQueue.main.async { blackout.lidOpened() } }
-            // The first use of sound can take seconds on a busy Mac. Do that now.
-            queue.async { _ = MuteControl.currentOutput() }
-            controller = blackout
-        }
+        watcher = Watcher(
+            mac: .current(powerManager: powerManager),
+            keepDisplaysOff: keepDisplaysOff,
+            muteWhenClosed: muteWhenClosed,
+            muteStateFile: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/macbook-24x7-agents/audio-mute-state"))
 
         // macOS reports lid changes here as they happen.
         let port = IONotificationPortCreate(0)
@@ -279,17 +244,15 @@ enum Lidwatch {
         // The timer covers everything else, and the lid if a report is missed.
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 2, leeway: .milliseconds(200))
-        timer.setEventHandler { watcher.check() }
+        timer.setEventHandler { watcher?.check() }
         timer.activate()
 
         withExtendedLifetime(timer) {
             // The lid alone doesn't need AppKit, which takes more memory.
-            guard controller != nil || showsMenuBar else { dispatchMain() }
+            guard showsMenuBar else { dispatchMain() }
             let app = NSApplication.shared
-            app.setActivationPolicy(showsMenuBar ? .accessory : .prohibited)
-            controller?.run()
-            let menuBar = showsMenuBar ? MenuBar(
-                    settings: Settings(watcher: CommandLine.arguments), blackout: controller) : nil
+            app.setActivationPolicy(.accessory)
+            let menuBar = MenuBar(settings: Settings(watcher: CommandLine.arguments))
             withExtendedLifetime(menuBar) { app.run() }
         }
     }

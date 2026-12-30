@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs mac24x7 on, off, status and dark against mocked macOS commands and a new home.
+# Runs mac24x7 on, off and status against mocked macOS commands and a new home.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -44,14 +44,6 @@ case "$1" in
     [ -f "$3" ] && touch "$TEST_TMP/loaded"
     ;;
   print) [ -f "$TEST_TMP/loaded" ] && printf '\tstate = running\n' ;;
-  kill)
-    state="$TEST_TMP/home/Library/Application Support/macbook-24x7-agents/button-state"
-    [ -e "$TEST_TMP/hangs" ] && exit 0
-    case "$2" in
-      SIGUSR1) echo 'dark needs-permission' > "$state" ;;
-      SIGUSR2) echo 'ready needs-permission' > "$state" ;;
-    esac
-    ;;
   *) exit 64 ;;
 esac
 EOF
@@ -59,7 +51,6 @@ printf '#!/bin/sh\necho tester\n' > "$TEST_TMP/bin/whoami"
 printf '#!/bin/sh\ncat "$TEST_TMP/uid"\n' > "$TEST_TMP/bin/id"
 printf '#!/bin/sh\nexit 0\n' > "$TEST_TMP/bin/sleep"
 printf '#!/bin/sh\nexit 0\n' > "$TEST_TMP/bin/osascript"
-printf '#!/bin/sh\ncat "$TEST_TMP/macos"\n' > "$TEST_TMP/bin/sw_vers"
 chmod +x "$TEST_TMP"/bin/*
 echo 0 > "$TEST_TMP/disablesleep"
 echo 1 > "$TEST_TMP/sleep"
@@ -146,43 +137,15 @@ says "The lid watcher did not start"
 run 1 status
 echo 0 > "$TEST_TMP/refusals"
 
-# The power button, with or without the lid.
 STATE_DIR="$TEST_TMP/home/Library/Application Support/macbook-24x7-agents"
-run 0 on
-run 1 dark
-says "mac24x7 on --power-button"
-run 0 on --mute-when-closed --power-button --ignore-input --menu-bar
-says "mac24x7 status"
-/usr/bin/plutil -lint "$PLIST" > /dev/null || fail "invalid LaunchAgent"
 mkdir -p "$STATE_DIR"
-echo 'ready needs-permission' > "$STATE_DIR/button-state"
-echo 27.2 > "$TEST_TMP/macos"
+run 0 on --mute-when-closed --menu-bar
+/usr/bin/plutil -lint "$PLIST" > /dev/null || fail "invalid LaunchAgent"
 run 0 status
-says "Options:  --mute-when-closed --power-button --ignore-input --menu-bar"
-says "Button:   ready"
-says "Allow lidwatch in System Settings > Privacy & Security > Accessibility"
-echo 27.3.1 > "$TEST_TMP/macos"
-run 0 status
-says "System & App Protection Override"
-run 0 dark
-run 0 status
-says "everything is black"
-run 0 dark off
-touch "$TEST_TMP/hangs"
-run 1 dark
-says "did not respond"
-rm "$TEST_TMP/hangs"
-echo ready > "$STATE_DIR/button-state"
-run 0 status
-if grep -q "Input:" "$TEST_TMP/output"; then fail "it still asks for the permission"; fi
-run 64 on --ignore-input
-run 64 dark nonsense
-run 64 on --only-power-button --mute-when-closed
-run 64 on --keep-displays-off --only-power-button
-run 0 on --only-power-button
-[ "$(cat "$TEST_TMP/disablesleep") $(cat "$TEST_TMP/sleep")" = "0 1" ] || fail "sleep was not restored"
-run 0 status
-says "Options:  --only-power-button"
+says "Options:  --mute-when-closed --menu-bar"
+# Removed after version 1.2.0.
+run 64 on --power-button
+run 64 dark
 
 # The app uses its own helper and leaves nothing in ~/bin.
 APP="$TEST_TMP/My Apps/Mac24x7.app/Contents"
@@ -203,9 +166,8 @@ run 0 status
 if grep -q "Update:" "$TEST_TMP/output"; then fail "the app's helper is reported as outdated"; fi
 ROOT=$CLONE
 
-run 0 on --power-button
-touch "$OLD_WATCHER"
-echo ready > "$STATE_DIR/button-state"
+run 0 on
+touch "$OLD_WATCHER" "$STATE_DIR/button-state" "$STATE_DIR/lights"
 run 0 off
 [ "$(cat "$TEST_TMP/disablesleep") $(cat "$TEST_TMP/sleep")" = "0 1" ] || fail "sleep was not restored"
 [ ! -e "$PLIST" ] && [ ! -e "$WATCHER" ] && [ ! -e "$OLD_WATCHER" ] || fail "off left files behind"

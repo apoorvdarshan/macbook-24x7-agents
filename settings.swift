@@ -2,45 +2,33 @@
 
 import Foundation
 
-/// The options of `mac24x7 on`. With neither the lid nor the button, it is off.
+/// The options of `mac24x7 on`.
 struct Settings: Equatable {
-    var lid = false
+    var isOn = false
     var keepDisplaysOff = false
     var mute = false
-    var button = false
-    var ignoreInput = true
     var menuBar = false
-
-    var isOn: Bool { lid || button }
 
     /// The mac24x7 command that applies these settings.
     var command: [String] {
         guard isOn else { return ["off"] }
         var command = ["on"]
-        if lid, keepDisplaysOff { command.append("--keep-displays-off") }
-        if lid, mute { command.append("--mute-when-closed") }
-        if button { command.append(lid ? "--power-button" : "--only-power-button") }
-        if button, ignoreInput { command.append("--ignore-input") }
+        if keepDisplaysOff { command.append("--keep-displays-off") }
+        if mute { command.append("--mute-when-closed") }
         if menuBar { command.append("--menu-bar") }
         return command
     }
 
     /// Reads them back from the installed watcher's arguments.
     init(watcher arguments: [String]) {
-        lid = !arguments.contains("--lid=false")
+        // Version 1.2.0 could also be on without the lid.
+        isOn = !arguments.contains("--lid=false")
         keepDisplaysOff = arguments.contains("--mode=continuous")
         mute = arguments.contains("--mute-when-closed=true")
-        button = arguments.contains("--power-button=true")
-        // It has no value of its own while the button is off, so keep the default.
-        ignoreInput = !button || arguments.contains("--ignore-input=true")
         menuBar = arguments.contains("--menu-bar=true")
     }
 
     init() {}
-
-    /// Where macOS lists what may ignore input.
-    static let permissionPage = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 }
 
 /// The mac24x7 command inside Mac24x7.app.
@@ -49,18 +37,13 @@ struct Command {
 
     let resources: URL
 
-    /// Waits until it is done, so don't use it on the main thread.
-    func run(_ arguments: [String]) -> (status: Int32, output: String) {
-        run(resources.appendingPathComponent("mac24x7"), arguments)
-    }
-
     /// Calls back on the main thread. When the watcher itself does this, it is
     /// replaced by a new one before that. The command keeps running.
     func apply(_ settings: Settings, then finish: @escaping (Outcome) -> Void) {
         DispatchQueue.global().async {
-            var outcome = allowSleepChange(settings.lid)
+            var outcome = allowSleepChange(settings.isOn)
             if outcome == .done {
-                let result = run(settings.command)
+                let result = run(resources.appendingPathComponent("mac24x7"), settings.command)
                 if result.status != 0 { outcome = .failed(result.output) }
             }
             DispatchQueue.main.async { finish(outcome) }
@@ -87,6 +70,7 @@ struct Command {
         return .failed(error[NSAppleScript.errorMessage] as? String ?? "macOS refused the change.")
     }
 
+    /// Waits until it is done, so don't use it on the main thread.
     private func run(_ program: URL, _ arguments: [String]) -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = program
