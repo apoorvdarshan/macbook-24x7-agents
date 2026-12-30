@@ -64,13 +64,13 @@ info "$APP" Mac24x7 Mac24x7 com.apoorvdarshan.mac24x7 13.0
 info "$HELPER" Mac24x7Helper lidwatch com.apoorvdarshan.mac24x7.helper 11.0
 plutil -insert LSUIElement -bool true "$HELPER/Contents/Info.plist"
 
-# A stable identity keeps the Accessibility permission across updates.
+# A stable identity lets macOS recognize the app across updates.
 if [ -n "$IDENTITY" ]; then
     for BUNDLE in "$HELPER" "$APP"; do
         codesign --force --options runtime --timestamp --sign "$IDENTITY" "$BUNDLE"
     done
 else
-    echo "No Developer ID certificate: macOS will ask for permission again after every build." >&2
+    echo "No Developer ID certificate: this build only opens without a warning on this Mac." >&2
     for BUNDLE in "$HELPER" "$APP"; do codesign --force --sign - "$BUNDLE"; done
 fi
 codesign --verify --deep --strict "$APP"

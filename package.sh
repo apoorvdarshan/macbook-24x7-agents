@@ -11,7 +11,6 @@ tests/test-cli.sh
 NAME="macbook-24x7-agents-$(./mac24x7 --version | cut -d ' ' -f 2)"
 rm -rf dist/release "dist/$NAME"
 mkdir -p dist/release "dist/$NAME"
-# A stable identity keeps the permission for ignoring input across updates.
 IDENTITY=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application.*\)"/\1/p' | head -1)}
 codesign --force --options runtime --timestamp --identifier com.apoorvdarshan.lidwatch --sign "$IDENTITY" lidwatch
 cp -p mac24x7 install.sh uninstall.sh sleep-settings.sh lidwatch lidwatch.plist.template README.md LICENSE "dist/$NAME/"
